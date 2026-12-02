@@ -1,0 +1,527 @@
+<title>Prato Contado</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: single mobile-first column, sticky tab bar at bottom, ring gauge as the day's anchor */
+:root{
+  --bg:#f3f5ef; --surface:#ffffff; --fg:#1d2520; --muted:#64706a; --line:#dde3da;
+  --accent:#2f7a4f; --accent-ink:#ffffff; --soft:#e4efe6;
+  --prot:#c0563b; --carb:#c79a2a; --fat:#4b6fb0; --warn:#b4461f;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --body:"Figtree",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131915; --surface:#1b231e; --fg:#e7ede8; --muted:#94a29a; --line:#2c3730;
+  --accent:#5fbf86; --accent-ink:#0d1a12; --soft:#22322a;
+  --prot:#e07c62; --carb:#e0b54d; --fat:#7f9fdc; --warn:#f08a5d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131915; --surface:#1b231e; --fg:#e7ede8; --muted:#94a29a; --line:#2c3730;
+  --accent:#5fbf86; --accent-ink:#0d1a12; --soft:#22322a;
+  --prot:#e07c62; --carb:#e0b54d; --fat:#7f9fdc; --warn:#f08a5d; color-scheme:dark}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 110px;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:26px;font-weight:800}
+h2{font-size:19px;font-weight:600}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.muted{color:var(--muted)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;width:100%;box-sizing:border-box}
+textarea{resize:vertical;min-height:60px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:10px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 8px}
+button:disabled{opacity:.5;cursor:default}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);z-index:5}
+.tabs button{flex:1;max-width:140px;border:0;border-radius:0;background:transparent;color:var(--muted);padding:12px 4px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button[aria-current="true"]{color:var(--accent)}
+.tabs svg{width:22px;height:22px}
+.hero{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center}
+@media (max-width:380px){.hero{grid-template-columns:1fr;justify-items:center}}
+.ring{width:150px;height:150px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring .big{font-family:var(--display);font-size:30px;font-weight:800;line-height:1}
+.macro{display:flex;flex-direction:column;gap:3px;min-width:0}
+.bar{height:7px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:4px}
+.meal{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding-block:10px;border-top:1px solid var(--line)}
+.meal:first-of-type{border-top:0}
+.thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--soft)}
+.meal .t{min-width:0}
+.meal .t div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;cursor:pointer}
+.drop:hover{border-color:var(--accent)}
+.preview{width:100%;max-height:260px;object-fit:cover;border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:4px 4px}
+td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:middle}
+td input{padding:6px 7px;width:70px}
+td.name input{width:100%;min-width:90px}
+.tablebox{overflow-x:auto}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--fg);font-weight:600}
+.pill.low{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.note{font-size:13px;color:var(--muted);background:var(--soft);border-radius:10px;padding:10px 12px}
+.err{color:var(--warn);font-size:14px}
+.example{font-size:11px;font-weight:600;color:var(--warn);text-transform:uppercase;letter-spacing:.08em}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--muted);font-size:10px;font-family:var(--mono)}
+.spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+</style>
+
+<div class="wrap" id="app">
+  <header class="row between">
+    <div><div class="eyebrow" id="dateLabel">Hoje</div><h1>Prato Contado</h1></div>
+    <span class="pill" id="storeState">carregando…</span>
+  </header>
+
+  <!-- HOJE -->
+  <section id="v-hoje" class="view" style="display:flex;flex-direction:column;gap:18px">
+    <div class="card" id="setupNudge" hidden>
+      <h2>Defina sua meta primeiro</h2>
+      <p class="muted" style="margin:0">Peso, altura, idade e atividade bastam para calcular quantas calorias você deve comer por dia.</p>
+      <div><button class="primary" data-go="perfil">Configurar perfil</button></div>
+    </div>
+    <div class="card">
+      <div class="hero">
+        <div class="ring">
+          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--soft)" stroke-width="9"/><circle id="ringArc" cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="276.46"/></svg>
+          <div class="center"><div class="big num" id="kLeft">—</div><div class="muted" style="font-size:12px" id="kLeftLabel">kcal restantes</div></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;min-width:0;width:100%">
+          <div class="row between"><span class="muted">Consumido</span><span class="num" id="kEaten">0</span></div>
+          <div class="row between"><span class="muted">Meta</span><span class="num" id="kGoal">—</span></div>
+          <div id="macros" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row between"><h2>Refeições de hoje</h2><button class="primary" data-go="foto">+ Foto do prato</button></div>
+      <div id="mealList"></div>
+    </div>
+  </section>
+
+  <!-- FOTO -->
+  <section id="v-foto" class="view" hidden style="flex-direction:column;gap:18px">
+    <div class="card">
+      <h2>Registrar refeição</h2>
+      <label class="drop" for="photo" id="dropZone">
+        <img id="previewImg" class="preview" alt="Foto do prato" hidden>
+        <span id="dropText"><strong>Tirar foto ou escolher imagem</strong><br><span class="muted">Fotografe de cima, com o prato inteiro visível. Um talher ao lado ajuda a IA a estimar o tamanho.</span></span>
+      </label>
+      <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+      <label for="mealNote">O que a foto não mostra (opcional)
+        <textarea id="mealNote" placeholder="ex.: arroz refogado no óleo, bife frito na manteiga, 1 colher de azeite na salada"></textarea>
+      </label>
+      <div class="row">
+        <select id="mealType" style="width:auto" aria-label="Tipo de refeição"><option>Café da manhã</option><option>Almoço</option><option>Lanche</option><option>Jantar</option></select>
+        <button class="primary" id="analyzeBtn" disabled>Analisar prato</button>
+        <button id="manualBtn">Adicionar sem foto</button>
+      </div>
+      <div id="analyzeState" class="row" hidden><div class="spin"></div><span class="muted" id="analyzeMsg">Analisando…</span></div>
+      <div class="err" id="analyzeErr" hidden></div>
+    </div>
+    <div class="card" id="reviewCard" hidden>
+      <div class="row between"><h2>Revise antes de salvar</h2><span class="num" id="reviewTotal"></span></div>
+      <p class="note" id="aiNote" hidden></p>
+      <p class="muted" style="margin:0;font-size:13px">A estimativa por foto erra 20 a 40%. Corrija as gramas: as calorias e os macros são recalculados na proporção.</p>
+      <div class="tablebox"><table><thead><tr><th>Item</th><th>g</th><th>kcal</th><th>Conf.</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>
+      <div class="row"><button id="addItemBtn">+ Item</button><span style="flex:1"></span><button class="ghost" id="cancelBtn">Descartar</button><button class="primary" id="saveMealBtn">Salvar refeição</button></div>
+    </div>
+  </section>
+
+  <!-- PESO -->
+  <section id="v-peso" class="view" hidden style="flex-direction:column;gap:18px">
+    <div class="card">
+      <h2>Peso</h2>
+      <div class="row"><input id="wIn" type="number" step="0.1" inputmode="decimal" placeholder="kg" style="width:120px" aria-label="Peso em kg"><button class="primary" id="wSave">Registrar hoje</button></div>
+      <div id="wChart"></div>
+      <div class="row between"><span class="muted">Média dos últimos 7 dias</span><span class="num" id="wAvg">—</span></div>
+    </div>
+    <div class="card" id="adaptCard">
+      <h2>Ajuste da meta pelo resultado real</h2>
+      <p class="muted" style="margin:0" id="adaptText">Registre o peso e as refeições por pelo menos 14 dias. Depois disso, o app compara quanto você comeu com quanto o peso mudou e mostra o seu gasto real.</p>
+      <div><button id="adaptApply" hidden>Usar este gasto na meta</button></div>
+    </div>
+  </section>
+
+  <!-- PERFIL -->
+  <section id="v-perfil" class="view" hidden style="flex-direction:column;gap:18px">
+    <form class="card" id="profileForm">
+      <h2>Seu perfil</h2>
+      <div class="grid2">
+        <label for="pSex">Sexo<select id="pSex"><option value="m">Masculino</option><option value="f">Feminino</option></select></label>
+        <label for="pAge">Idade<input id="pAge" type="number" min="14" max="99" required></label>
+        <label for="pH">Altura (cm)<input id="pH" type="number" min="120" max="230" required></label>
+        <label for="pW">Peso (kg)<input id="pW" type="number" step="0.1" min="30" max="300" required></label>
+        <label for="pWaist">Cintura (cm, opcional)<input id="pWaist" type="number" step="0.5"></label>
+        <label for="pNeck">Pescoço (cm, opcional)<input id="pNeck" type="number" step="0.5"></label>
+        <label for="pHip" id="hipLabel" hidden>Quadril (cm, opcional)<input id="pHip" type="number" step="0.5"></label>
+      </div>
+      <label for="pAct">Atividade
+        <select id="pAct">
+          <option value="1.2">Sedentário (trabalho sentado, sem treino)</option>
+          <option value="1.375">Leve (treino 1–3x/semana)</option>
+          <option value="1.55">Moderado (treino 3–5x/semana)</option>
+          <option value="1.725">Alto (treino 6–7x/semana)</option>
+          <option value="1.9">Muito alto (trabalho braçal + treino)</option>
+        </select></label>
+      <label for="pBody">Como você descreve seu corpo (opcional)
+        <select id="pBody">
+          <option value="">Prefiro não informar</option>
+          <option value="magro">Magro, pouca gordura</option>
+          <option value="atletico">Atlético, músculos aparentes</option>
+          <option value="medio">Médio</option>
+          <option value="sobrepeso">Gordura acumulada na barriga ou quadril</option>
+          <option value="obeso">Bastante gordura corporal</option>
+        </select></label>
+      <div class="grid2">
+        <label for="pGoal">Objetivo<select id="pGoal"><option value="lose">Perder gordura</option><option value="keep">Manter</option><option value="gain">Ganhar massa</option></select></label>
+        <label for="pRate">Ritmo (kg/semana)<select id="pRate"><option value="0.25">0,25</option><option value="0.5" selected>0,5</option><option value="0.75">0,75</option><option value="1">1,0</option></select></label>
+      </div>
+      <div><button class="primary" type="submit">Calcular e salvar meta</button></div>
+    </form>
+    <div class="card" id="goalCard" hidden>
+      <h2>Sua meta</h2>
+      <div id="goalBody" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="Seções">
+  <button data-go="hoje" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Hoje</button>
+  <button data-go="foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/></svg>Foto</button>
+  <button data-go="peso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/></svg>Peso</button>
+  <button data-go="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Perfil</button>
+</nav>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("pt-BR");
+const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const state = { profile:null, meals:[], weights:[], draft:null, photoBlob:null, thumb:null, example:false };
+
+/* ---------- Storage: db per user, localStorage fallback ---------- */
+const store = {
+  mode:"local", uid:null, db:null,
+  base(){ return this.db.doc("data/users/" + this.uid + "/profile"); },
+  lsGet(k,d){ try{ return JSON.parse(localStorage.getItem("pc_"+k)) ?? d }catch{ return d } },
+  lsSet(k,v){ try{ localStorage.setItem("pc_"+k, JSON.stringify(v)) }catch{} },
+  async saveProfile(p){ state.profile=p; if(this.mode==="db") await this.base().set({p}); else this.lsSet("profile",p); },
+  async addMeal(m){ if(this.mode==="db"){ await this.base().collection("meals").doc(m.id).set(m); } else { state.meals.push(m); this.lsSet("meals",state.meals); render(); } },
+  async delMeal(id){ if(this.mode==="db"){ await this.base().collection("meals").doc(id).delete(); } else { state.meals=state.meals.filter(m=>m.id!==id); this.lsSet("meals",state.meals); render(); } },
+  async addWeight(w){ if(this.mode==="db"){ await this.base().collection("weights").doc(w.day).set(w); } else { state.weights=state.weights.filter(x=>x.day!==w.day).concat(w); this.lsSet("weights",state.weights); render(); } },
+};
+
+function loadLocal(){
+  state.profile = store.lsGet("profile", null);
+  state.meals = store.lsGet("meals", []);
+  state.weights = store.lsGet("weights", []);
+  $("storeState").textContent = "salvo só neste navegador";
+}
+
+async function initStore(){
+  loadLocal();
+  if(!state.profile && !state.meals.length) seedExample();
+  render();
+  try{
+    const [db,user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    const uid = user && await user.id();
+    if(!db || !uid) return;
+    store.db=db; store.uid=uid; store.mode="db";
+    $("storeState").textContent = "sincronizado";
+    const timer = setTimeout(()=>{ $("storeState").textContent="sem conexão"; },10000);
+    let firstProfile = true;
+    store.base().onSnapshot(s => { clearTimeout(timer); const d=s.data(); clearExample(); state.profile = d?.p || null; if(firstProfile && !state.profile){ seedExampleProfileOnly(); } firstProfile=false; render(); }, () => { $("storeState").textContent="erro ao sincronizar"; });
+    store.base().collection("meals").orderBy("ts","desc").limit(500).onSnapshot(s => { clearExample(); state.meals = s.docs.map(d=>d.data()); render(); });
+    store.base().collection("weights").orderBy("day","desc").limit(365).onSnapshot(s => { clearExample(); state.weights = s.docs.map(d=>d.data()); render(); });
+  }catch(e){ /* keep local */ }
+}
+
+/* Example data so first view shows how the app works; never saved */
+function seedExample(){
+  state.example = true;
+  state.profile = {sex:"m",age:32,h:178,w:84,waist:94,neck:39,act:1.375,body:"sobrepeso",goal:"lose",rate:0.5,example:true};
+  state.profile.calc = calcGoal(state.profile);
+  const t = Date.now();
+  state.meals = [
+    {id:"ex1",day:dayKey(),ts:t-5*3600e3,type:"Café da manhã",items:[{nome:"Pão francês com manteiga",gramas:60,kcal:220,proteina:5,carbo:30,gordura:9},{nome:"Café com leite",gramas:200,kcal:90,proteina:5,carbo:9,gordura:3}],example:true},
+    {id:"ex2",day:dayKey(),ts:t-2*3600e3,type:"Almoço",items:[{nome:"Arroz branco",gramas:150,kcal:195,proteina:4,carbo:42,gordura:1},{nome:"Feijão carioca",gramas:100,kcal:76,proteina:5,carbo:14,gordura:1},{nome:"Bife grelhado",gramas:120,kcal:260,proteina:32,carbo:0,gordura:14},{nome:"Salada com azeite",gramas:80,kcal:60,proteina:1,carbo:3,gordura:5}],example:true}
+  ];
+  state.weights = [];
+}
+function seedExampleProfileOnly(){ /* db is empty for this user: show nudge, no fake meals */ }
+function clearExample(){ if(state.example){ state.example=false; state.meals=[]; state.weights=[]; state.profile=null; } }
+
+/* ---------- Goal math ---------- */
+function bodyFatNavy(p){
+  if(!p.waist || !p.neck) return null;
+  const log=Math.log10;
+  if(p.sex==="m"){ if(p.waist<=p.neck) return null; return 495/(1.0324-0.19077*log(p.waist-p.neck)+0.15456*log(p.h))-450; }
+  if(!p.hip) return null;
+  return 495/(1.29579-0.35004*log(p.waist+p.hip-p.neck)+0.22100*log(p.h))-450;
+}
+function calcGoal(p){
+  const bmr = 10*p.w + 6.25*p.h - 5*p.age + (p.sex==="m"?5:-161);
+  let bf = bodyFatNavy(p);
+  if(bf!=null && (bf<3 || bf>60)) bf=null;
+  const bmrK = bf!=null ? 370 + 21.6*p.w*(1-bf/100) : null;
+  const base = bmrK ? (bmr+bmrK)/2 : bmr;
+  const tdee = p.tdeeObserved || base*p.act;
+  const delta = p.goal==="keep" ? 0 : (p.goal==="lose"?-1:1) * Math.min(p.rate*7700/7, p.goal==="gain"?500:1000);
+  const floor = p.sex==="m"?1500:1200;
+  let kcal = Math.max(floor, Math.round((tdee+delta)/10)*10);
+  const lbm = bf!=null ? p.w*(1-bf/100) : null;
+  const protein = Math.round(lbm ? lbm*2.2 : p.w*(p.goal==="lose"?1.8:1.6));
+  const fat = Math.round(kcal*0.27/9);
+  const carb = Math.max(0, Math.round((kcal - protein*4 - fat*9)/4));
+  return {bmr:Math.round(bmr), bf: bf!=null?Math.round(bf*10)/10:null, tdee:Math.round(tdee), kcal, protein, fat, carb, floored: kcal===floor && (tdee+delta)<floor};
+}
+
+/* ---------- Rendering ---------- */
+const sum = (items,k) => items.reduce((a,i)=>a+(+i[k]||0),0);
+function render(){
+  const p = state.profile, g = p?.calc;
+  $("dateLabel").textContent = new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  $("setupNudge").hidden = !!p;
+  const today = state.meals.filter(m=>m.day===dayKey()).sort((a,b)=>a.ts-b.ts);
+  const all = today.flatMap(m=>m.items);
+  const eaten = sum(all,"kcal");
+  $("kEaten").textContent = fmt(eaten);
+  $("kGoal").textContent = g ? fmt(g.kcal) : "—";
+  if(g){
+    const left = g.kcal - eaten;
+    $("kLeft").textContent = fmt(Math.abs(left));
+    $("kLeftLabel").textContent = left>=0 ? "kcal restantes" : "kcal acima";
+    const frac = Math.min(1, eaten/g.kcal);
+    $("ringArc").style.strokeDashoffset = 276.46*(1-frac);
+    $("ringArc").style.stroke = left<0 ? "var(--warn)" : "var(--accent)";
+  } else { $("kLeft").textContent="—"; }
+  const mc = $("macros"); mc.textContent="";
+  [["Proteína","proteina","protein","--prot"],["Carboidrato","carbo","carb","--carb"],["Gordura","gordura","fat","--fat"]].forEach(([lbl,k,gk,col])=>{
+    const v=sum(all,k), t=g?.[gk];
+    const d=document.createElement("div"); d.className="macro";
+    d.innerHTML=`<div class="row between" style="font-size:13px"><span>${lbl}</span><span class="num">${fmt(v)}${t?" / "+fmt(t):""} g</span></div><div class="bar"><i style="width:${t?Math.min(100,v/t*100):0}%;background:var(${col})"></i></div>`;
+    mc.appendChild(d);
+  });
+  const ml=$("mealList"); ml.textContent="";
+  if(!today.length){ ml.innerHTML=`<p class="muted" style="margin:0">Nada registrado hoje. Toque em <strong>+ Foto do prato</strong> para começar.</p>`; }
+  if(state.example) ml.insertAdjacentHTML("afterbegin",`<div class="example">Exemplo: some quando você salvar algo seu</div>`);
+  today.forEach(m=>{
+    const k=sum(m.items,"kcal");
+    const row=document.createElement("div"); row.className="meal";
+    row.innerHTML = `${m.thumb?`<img class="thumb" alt="">`:`<div class="thumb"></div>`}<div class="t"><div><strong></strong></div><div class="muted" style="font-size:13px"></div></div><div style="text-align:right"><div class="num">${fmt(k)} kcal</div>${m.example?"":`<button class="ghost" style="font-size:12px">Excluir</button>`}</div>`;
+    if(m.thumb) row.querySelector("img").src = m.thumb;
+    row.querySelector("strong").textContent = m.type + " · " + new Date(m.ts).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+    row.querySelector(".t .muted").textContent = m.items.map(i=>i.nome).join(", ");
+    const del=row.querySelector("button"); if(del) del.onclick=()=>{ if(del.dataset.c){ store.delMeal(m.id); } else { del.dataset.c=1; del.textContent="Confirmar?"; setTimeout(()=>{delete del.dataset.c; del.textContent="Excluir"},3000);} };
+    ml.appendChild(row);
+  });
+  renderProfile(); renderWeights();
+}
+
+function renderProfile(){
+  const p=state.profile;
+  $("hipLabel").hidden = $("pSex").value!=="f";
+  if(!p){ $("goalCard").hidden=true; return; }
+  if(!document.activeElement || !$("profileForm").contains(document.activeElement)){
+    $("pSex").value=p.sex; $("pAge").value=p.age; $("pH").value=p.h; $("pW").value=p.w;
+    $("pWaist").value=p.waist||""; $("pNeck").value=p.neck||""; $("pHip").value=p.hip||"";
+    $("pAct").value=String(p.act); $("pBody").value=p.body||""; $("pGoal").value=p.goal; $("pRate").value=String(p.rate);
+    $("hipLabel").hidden = p.sex!=="f";
+  }
+  const g=p.calc; $("goalCard").hidden=false;
+  const lines = [
+    ["Metabolismo basal (Mifflin-St Jeor)", fmt(g.bmr)+" kcal"],
+    ["Gordura corporal (fórmula da Marinha dos EUA)", g.bf!=null? g.bf.toString().replace(".",",")+"%" : "informe cintura e pescoço"+(p.sex==="f"?" e quadril":"")],
+    [p.tdeeObserved?"Gasto diário (medido pelo seu peso)":"Gasto diário estimado", fmt(g.tdee)+" kcal"],
+    ["Meta diária", fmt(g.kcal)+" kcal"],
+    ["Proteína · Carbo · Gordura", `${g.protein} · ${g.carb} · ${g.fat} g`],
+  ];
+  const b=$("goalBody"); b.innerHTML = (p.example?`<div class="example">Exemplo: preencha o formulário com seus dados</div>`:"") + lines.map(([a,v])=>`<div class="row between"><span class="muted">${a}</span><span class="num">${esc(v)}</span></div>`).join("");
+  const warn = bodyNote(p,g); if(warn) b.insertAdjacentHTML("beforeend",`<p class="note" style="margin:0">${esc(warn)}</p>`);
+  if(g.floored) b.insertAdjacentHTML("beforeend",`<p class="note" style="margin:0">A meta foi limitada ao mínimo seguro de ${fmt(g.kcal)} kcal. Para perder mais rápido que isso, procure acompanhamento profissional.</p>`);
+}
+function bodyNote(p,g){
+  if(!p.body || g.bf==null) return p.body && g.bf==null ? "A descrição do corpo não muda o cálculo. Cintura e pescoço medidos com fita dão uma estimativa de gordura que muda." : "";
+  const ranges = p.sex==="m" ? {magro:[0,13],atletico:[6,17],medio:[14,24],sobrepeso:[20,32],obeso:[28,99]} : {magro:[0,21],atletico:[14,24],medio:[21,32],sobrepeso:[28,40],obeso:[36,99]};
+  const r=ranges[p.body]; if(!r) return "";
+  if(g.bf<r[0]-2 || g.bf>r[1]+2) return `Suas medidas indicam cerca de ${String(g.bf).replace(".",",")}% de gordura, o que não bate com a descrição que você escolheu. O cálculo usa as medidas.`;
+  return "";
+}
+
+function weekAvg(list, endDay){
+  const end = new Date(endDay+"T12:00:00"); const start = new Date(end - 6*864e5);
+  const xs = list.filter(w=>{ const d=new Date(w.day+"T12:00:00"); return d>=start && d<=end; });
+  return xs.length ? xs.reduce((a,w)=>a+w.kg,0)/xs.length : null;
+}
+function renderWeights(){
+  const ws=[...state.weights].sort((a,b)=>a.day<b.day?-1:1);
+  const avg = weekAvg(ws, dayKey());
+  $("wAvg").textContent = avg? avg.toFixed(1).replace(".",",")+" kg" : "—";
+  const box=$("wChart");
+  if(ws.length<2){ box.innerHTML=`<p class="muted" style="margin:0;font-size:13px">O gráfico aparece a partir do segundo registro. Pese-se de manhã, em jejum, depois do banheiro.</p>`; }
+  else {
+    const pts=ws.slice(-60), W=320,H=140,pl=34,pr=8,pt=10,pb=20;
+    const ys=pts.map(w=>w.kg), lo=Math.floor(Math.min(...ys)-0.5), hi=Math.ceil(Math.max(...ys)+0.5);
+    const t0=new Date(pts[0].day).getTime(), t1=Math.max(t0+864e5,new Date(pts.at(-1).day).getTime());
+    const X=d=>pl+(new Date(d).getTime()-t0)/(t1-t0)*(W-pl-pr), Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+    const trend=pts.map(w=>({day:w.day,v:weekAvg(pts,w.day)}));
+    let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso">`;
+    [lo,(lo+hi)/2,hi].forEach(v=>{ s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-4}" y="${Y(v)+3}" text-anchor="end">${v.toFixed(1)}</text>`; });
+    s+=`<text x="${pl}" y="${H-4}">${pts[0].day.slice(5).split("-").reverse().join("/")}</text><text x="${W-pr}" y="${H-4}" text-anchor="end">${pts.at(-1).day.slice(5).split("-").reverse().join("/")}</text>`;
+    s+=`<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${trend.map(p=>X(p.day)+","+Y(p.v)).join(" ")}"/>`;
+    pts.forEach(w=>{ s+=`<circle cx="${X(w.day)}" cy="${Y(w.kg)}" r="2.5" fill="var(--muted)"/>`; });
+    s+=`</svg><div class="muted" style="font-size:12px">Pontos: pesagens. Linha: média de 7 dias, que ignora a oscilação de água.</div>`;
+    box.innerHTML=s;
+  }
+  renderAdapt(ws);
+}
+function renderAdapt(ws){
+  const btn=$("adaptApply"); btn.hidden=true;
+  if(ws.length<4 || !state.profile) return;
+  const first=ws[0].day, last=ws.at(-1).day;
+  const days=(new Date(last)-new Date(first))/864e5;
+  if(days<14) { $("adaptText").textContent=`Você tem ${Math.round(days)} de 14 dias de dados. Continue registrando o peso e as refeições.`; return; }
+  const byDay={}; state.meals.forEach(m=>{ if(m.day>=first && m.day<=last) byDay[m.day]=(byDay[m.day]||0)+sum(m.items,"kcal"); });
+  const logged=Object.values(byDay);
+  if(logged.length < days*0.7){ $("adaptText").textContent=`Faltam refeições: só ${logged.length} de ${Math.round(days)} dias têm registro. Com dias faltando, a conta subestima quanto você come e o resultado fica errado.`; return; }
+  const intake=logged.reduce((a,b)=>a+b,0)/logged.length;
+  const w0=weekAvg(ws,ws[Math.min(6,ws.length-1)].day), w1=weekAvg(ws,last);
+  const tdee=Math.round((intake - (w1-w0)*7700/days)/10)*10;
+  const cur=state.profile.calc.tdee;
+  $("adaptText").textContent=`Em ${Math.round(days)} dias você comeu em média ${fmt(intake)} kcal e a média do peso foi de ${w0.toFixed(1)} para ${w1.toFixed(1)} kg. Isso indica um gasto real de cerca de ${fmt(tdee)} kcal por dia (a estimativa atual é ${fmt(cur)}).`;
+  if(Math.abs(tdee-cur)>100 && tdee>1000 && tdee<5000){ btn.hidden=false; btn.onclick=async()=>{ const p={...state.profile,tdeeObserved:tdee}; p.calc=calcGoal(p); await store.saveProfile(p); render(); }; }
+}
+
+/* ---------- Navigation ---------- */
+function go(v){
+  document.querySelectorAll(".view").forEach(s=>{ s.hidden = s.id!=="v-"+v; if(!s.hidden) s.style.display="flex"; });
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.go===v));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
+
+/* ---------- Profile ---------- */
+$("pSex").addEventListener("change",()=>{ $("hipLabel").hidden=$("pSex").value!=="f"; });
+$("pGoal").addEventListener("change",()=>{ $("pRate").disabled=$("pGoal").value==="keep"; });
+$("profileForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const n=id=>parseFloat($(id).value)||null;
+  const p={sex:$("pSex").value,age:n("pAge"),h:n("pH"),w:n("pW"),waist:n("pWaist"),neck:n("pNeck"),hip:n("pHip"),act:+$("pAct").value,body:$("pBody").value,goal:$("pGoal").value,rate:+$("pRate").value};
+  clearExample();
+  p.calc=calcGoal(p);
+  await store.saveProfile(p);
+  if(!state.weights.some(w=>w.day===dayKey())) await store.addWeight({day:dayKey(),kg:p.w});
+  render();
+});
+
+/* ---------- Weight ---------- */
+$("wSave").onclick=async()=>{
+  const kg=parseFloat(String($("wIn").value).replace(",","."));
+  if(!(kg>30&&kg<300)) return;
+  clearExample();
+  await store.addWeight({day:dayKey(),kg}); $("wIn").value="";
+  if(state.profile && !state.profile.tdeeObserved){ const p={...state.profile,w:kg}; p.calc=calcGoal(p); await store.saveProfile(p); }
+  render();
+};
+
+/* ---------- Photo flow ---------- */
+let sample=null, imgOK=false;
+(async()=>{ try{ sample=await claude.use("sample"); const l=sample && await sample.limits(); imgOK=!!l?.images; }catch{} if(!imgOK) $("dropText").innerHTML='<strong>Escolher imagem</strong><br><span class="muted">A análise por foto não está disponível nesta visualização. Use "Adicionar sem foto".</span>'; })();
+
+function downscale(file, max, q){
+  return new Promise((res,rej)=>{
+    const img=new Image(); img.onload=()=>{
+      const s=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement("canvas"); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      c.toBlob(b=>{ URL.revokeObjectURL(img.src); b?res({blob:b,url:c.toDataURL("image/jpeg",q)}):rej(); },"image/jpeg",q);
+    }; img.onerror=rej; img.src=URL.createObjectURL(file);
+  });
+}
+$("photo").addEventListener("change", async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const big=await downscale(f,1280,0.85); const small=await downscale(f,160,0.7);
+    state.photoBlob=big.blob; state.thumb=small.url;
+    $("previewImg").src=big.url; $("previewImg").hidden=false; $("dropText").hidden=true;
+    $("analyzeBtn").disabled=!imgOK;
+  }catch{ showErr("Não consegui abrir essa imagem. Tente uma foto JPG ou PNG."); }
+});
+function showErr(t){ $("analyzeErr").textContent=t; $("analyzeErr").hidden=!t; }
+
+const ERR={not_granted:"Você não autorizou o uso do Claude nesta página. Use \"Adicionar sem foto\".",rate_limited:"Muitas análises seguidas. Espere um minuto e tente de novo.",images_unavailable:"A análise por foto não está disponível aqui.",image_rejected:"A imagem foi recusada. Tente outra foto, em JPG."};
+$("analyzeBtn").onclick=async()=>{
+  if(!sample||!state.photoBlob) return;
+  showErr(""); $("analyzeBtn").disabled=true; $("analyzeState").hidden=false; $("analyzeMsg").textContent="Analisando o prato… pode levar até um minuto.";
+  const note=$("mealNote").value.trim();
+  const prompt=`Você é um nutricionista estimando uma refeição a partir de uma foto (anexada). Identifique cada alimento visível, estime a porção em gramas e os valores nutricionais com base em tabelas como a TACO/USDA, considerando preparo brasileiro típico.
+Some óleo/gordura de preparo quando o alimento parecer frito, refogado ou com molho.
+${note?`Informação extra do usuário sobre o que a foto não mostra: """${note.slice(0,500)}"""`:""}
+Responda SOMENTE com JSON neste formato:
+{"itens":[{"nome":"string em português","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number,"confianca":"alta"|"media"|"baixa"}],"observacao":"uma frase curta sobre a maior fonte de incerteza (porção escondida, óleo, molho), ou vazio"}
+Se a imagem não for comida, devolva {"itens":[],"observacao":"Não identifiquei comida na foto."}`;
+  try{
+    const r=await sample.json(prompt,{images:[state.photoBlob],modelTier:"default"});
+    const items=(r?.itens||[]).filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0,confianca:["alta","media","baixa"].includes(i.confianca)?i.confianca:"media"}));
+    if(!items.length){ showErr(r?.observacao||"Não identifiquei comida na foto."); return; }
+    openReview(items, r?.observacao);
+  }catch(e){ showErr(ERR[e?.code]||"A análise falhou. Tente de novo ou adicione os itens à mão."); }
+  finally{ $("analyzeState").hidden=true; $("analyzeBtn").disabled=!imgOK||!state.photoBlob; }
+};
+$("manualBtn").onclick=()=>openReview([{nome:"",gramas:100,kcal:0,proteina:0,carbo:0,gordura:0,confianca:"alta",manual:true}],"");
+
+function openReview(items,obs){
+  state.draft=items.map(i=>({...i,base:{g:i.gramas||100,kcal:i.kcal,proteina:i.proteina,carbo:i.carbo,gordura:i.gordura}}));
+  $("aiNote").textContent=obs||""; $("aiNote").hidden=!obs;
+  $("reviewCard").hidden=false; drawRows(); $("reviewCard").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function drawRows(){
+  const tb=$("itemRows"); tb.textContent="";
+  state.draft.forEach((it,ix)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td class="name"><input id="n${ix}" aria-label="Nome do item"></td><td><input id="g${ix}" type="number" min="0" inputmode="numeric" aria-label="Gramas"></td><td><input id="k${ix}" type="number" min="0" inputmode="numeric" aria-label="Calorias"></td><td><span class="pill ${it.confianca==="baixa"?"low":""}"></span></td><td><button class="ghost" aria-label="Remover item">✕</button></td>`;
+    const [n,g,k]=["n","g","k"].map(p=>tr.querySelector("#"+p+ix));
+    n.value=it.nome; g.value=Math.round(it.gramas); k.value=Math.round(it.kcal);
+    tr.querySelector(".pill").textContent=it.manual?"manual":it.confianca;
+    n.oninput=()=>{it.nome=n.value};
+    g.oninput=()=>{ const v=+g.value||0; it.gramas=v; const r=v/(it.base.g||1); if(!it.manual){ ["kcal","proteina","carbo","gordura"].forEach(f=>it[f]=it.base[f]*r); k.value=Math.round(it.kcal); } total(); };
+    k.oninput=()=>{ it.kcal=+k.value||0; total(); };
+    tr.querySelector("button").onclick=()=>{ state.draft.splice(ix,1); drawRows(); };
+    tb.appendChild(tr);
+  });
+  total();
+}
+function total(){ $("reviewTotal").textContent=fmt(sum(state.draft,"kcal"))+" kcal"; }
+$("addItemBtn").onclick=()=>{ state.draft.push({nome:"",gramas:100,kcal:0,proteina:0,carbo:0,gordura:0,confianca:"alta",manual:true,base:{g:100,kcal:0,proteina:0,carbo:0,gordura:0}}); drawRows(); };
+function resetPhoto(){ state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; $("analyzeBtn").disabled=true; showErr(""); }
+$("cancelBtn").onclick=resetPhoto;
+$("saveMealBtn").onclick=async()=>{
+  const items=state.draft.filter(i=>i.nome.trim()&&i.kcal>0).map(i=>({nome:i.nome.trim(),gramas:Math.round(i.gramas),kcal:Math.round(i.kcal),proteina:Math.round(i.proteina),carbo:Math.round(i.carbo),gordura:Math.round(i.gordura)}));
+  if(!items.length){ showErr("Adicione pelo menos um item com nome e calorias."); return; }
+  clearExample();
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  $("saveMealBtn").disabled=true;
+  try{ await store.addMeal({id,day:dayKey(),ts:Date.now(),type:$("mealType").value,items,thumb:state.thumb||null}); resetPhoto(); go("hoje"); }
+  catch{ showErr("Não foi possível salvar. Verifique a conexão e tente de novo."); }
+  finally{ $("saveMealBtn").disabled=false; }
+};
+
+const h=new Date().getHours(); $("mealType").value = h<10?"Café da manhã":h<15?"Almoço":h<18?"Lanche":"Jantar";
+initStore();
+})();
+</script>
