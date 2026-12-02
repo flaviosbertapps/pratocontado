@@ -374,7 +374,7 @@ function openMeal(m){
   const kc=t.proteina*4+t.carbo*4+t.gordura*9||1;
   const split=`<div class="bar" style="display:flex;height:9px" role="img" aria-label="Divisão das calorias entre proteína, carboidrato e gordura"><i style="width:${t.proteina*4/kc*100}%;background:var(--prot);border-radius:0"></i><i style="width:${t.carbo*4/kc*100}%;background:var(--carb);border-radius:0"></i><i style="width:${t.gordura*9/kc*100}%;background:var(--fat);border-radius:0"></i></div>
   <div class="row muted" style="font-size:12px;gap:14px"><span>Proteína ${Math.round(t.proteina*4/kc*100)}%</span><span>Carbo ${Math.round(t.carbo*4/kc*100)}%</span><span>Gordura ${Math.round(t.gordura*9/kc*100)}%</span><span>das calorias</span></div>`;
-  const rows=it.map(i=>`<tr><td>${esc(i.nome)}</td><td class="num">${fmt(i.gramas)}</td><td class="num">${fmt(i.kcal)}</td><td class="num">${fmt(i.proteina)}</td><td class="num">${fmt(i.carbo)}</td><td class="num">${fmt(i.gordura)}</td></tr>`).join("");
+  const rows=it.map(i=>`<tr><td>${esc(i.nome)}${i.medida?`<div class="muted" style="font-size:12px">${esc(i.medida)}</div>`:""}</td><td class="num">${fmt(i.gramas)}</td><td class="num">${fmt(i.kcal)}</td><td class="num">${fmt(i.proteina)}</td><td class="num">${fmt(i.carbo)}</td><td class="num">${fmt(i.gordura)}</td></tr>`).join("");
   $("dlgBody").innerHTML=`<div class="stats">${tiles}</div>${split}
   <div class="tablebox"><table><thead><tr><th>Item</th><th>g</th><th>kcal</th><th>P</th><th>C</th><th>G</th></tr></thead><tbody>${rows}</tbody></table></div>
   ${m.example?'<div class="example">Refeição de exemplo</div>':""}`;
@@ -419,12 +419,12 @@ Refeições que faltam: ${slots.join(", ")}.
 O que ainda falta para as metas: ${Math.round(rem.kcal)} kcal, ${Math.max(0,Math.round(rem.proteina))} g de proteína, ${Math.max(0,Math.round(rem.carbo))} g de carboidrato, ${Math.max(0,Math.round(rem.gordura))} g de gordura.
 Já comido hoje (evite repetir os mesmos alimentos):
 ${eaten}
-Regras: comida comum no Brasil, fácil de preparar ou comprar; uma opção por refeição; quantidades em gramas; a soma de todas as refeições sugeridas deve ficar a no máximo 10% do que falta em kcal; priorize atingir a proteína; distribua as calorias de forma realista (o jantar ou o almoço maior que o lanche). Use valores das tabelas TACO/USDA.
+Regras: comida comum no Brasil, fácil de preparar ou comprar; uma opção por refeição; para cada item dê a medida caseira que a pessoa usa para servir (unidades, fatias, colheres de sopa, conchas, xícaras, copos, potes) e o peso em gramas equivalente a essa medida; arredonde a medida para algo fácil de servir (ex.: 3 ovos, não 2,7 ovos) e calcule os nutrientes a partir dela; a soma de todas as refeições sugeridas deve ficar a no máximo 10% do que falta em kcal; priorize atingir a proteína; distribua as calorias de forma realista (o jantar ou o almoço maior que o lanche). Use valores das tabelas TACO/USDA.
 Responda SOMENTE com JSON neste formato:
-{"refeicoes":[{"tipo":"um dos nomes de refeição que faltam","itens":[{"nome":"string","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number}]}],"observacao":"uma frase curta, ou vazio"}`;
+{"refeicoes":[{"tipo":"um dos nomes de refeição que faltam","itens":[{"nome":"string","medida":"medida caseira, ex.: 3 unidades, 4 colheres de sopa, 1 concha","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number}]}],"observacao":"uma frase curta, ou vazio"}`;
   try{
     const r=await sample.json(prompt,{modelTier:"default"});
-    const meals=(r?.refeicoes||[]).filter(x=>x&&Array.isArray(x.itens)&&x.itens.length).map(x=>({tipo:SLOTS.includes(x.tipo)?x.tipo:slots[0],itens:x.itens.filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0}))}));
+    const meals=(r?.refeicoes||[]).filter(x=>x&&Array.isArray(x.itens)&&x.itens.length).map(x=>({tipo:SLOTS.includes(x.tipo)?x.tipo:slots[0],itens:x.itens.filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),medida:String(i.medida||"").slice(0,60),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0}))}));
     if(!meals.length){ $("sugErr").textContent="Não consegui montar sugestões. Tente de novo."; $("sugErr").hidden=false; return; }
     const out=$("sugOut");
     const allS=meals.flatMap(x=>x.itens);
@@ -436,7 +436,7 @@ Responda SOMENTE com JSON neste formato:
       d.innerHTML=`<div class="row between"><strong></strong><span class="num"></span></div><ul></ul><div class="muted" style="font-size:13px"></div><div><button>Registrar esta refeição</button></div>`;
       d.querySelector("strong").textContent=x.tipo;
       d.querySelector(".num").textContent=fmt(sum(x.itens,"kcal"))+" kcal";
-      const ul=d.querySelector("ul"); x.itens.forEach(i=>{ const li=document.createElement("li"); li.textContent=`${i.nome}: ${fmt(i.gramas)} g`; ul.appendChild(li); });
+      const ul=d.querySelector("ul"); x.itens.forEach(i=>{ const li=document.createElement("li"); li.textContent= i.medida ? `${i.nome}: ${i.medida} (${fmt(i.gramas)} g)` : `${i.nome}: ${fmt(i.gramas)} g`; ul.appendChild(li); });
       d.querySelector(".muted").textContent=`Proteína ${fmt(sum(x.itens,"proteina"))} g · Carbo ${fmt(sum(x.itens,"carbo"))} g · Gordura ${fmt(sum(x.itens,"gordura"))} g`;
       d.querySelector("button").onclick=()=>{ resetPhoto(); $("mealType").value=x.tipo; go("foto"); openReview(x.itens.map(i=>({...i,confianca:"media"})),"Sugestão do app. Ajuste para o que você comeu de fato antes de salvar."); };
       out.appendChild(d);
@@ -616,7 +616,7 @@ function drawRows(){
     n.value=it.nome; g.value=Math.round(it.gramas); k.value=Math.round(it.kcal);
     tr.querySelector(".pill").textContent=it.manual?"manual":it.confianca;
     n.oninput=()=>{it.nome=n.value};
-    g.oninput=()=>{ const v=+g.value||0; it.gramas=v; const r=v/(it.base.g||1); if(!it.manual){ ["kcal","proteina","carbo","gordura"].forEach(f=>it[f]=it.base[f]*r); k.value=Math.round(it.kcal); } total(); };
+    g.oninput=()=>{ const v=+g.value||0; it.gramas=v; delete it.medida; const r=v/(it.base.g||1); if(!it.manual){ ["kcal","proteina","carbo","gordura"].forEach(f=>it[f]=it.base[f]*r); k.value=Math.round(it.kcal); } total(); };
     k.oninput=()=>{ it.kcal=+k.value||0; total(); };
     tr.querySelector("button").onclick=()=>{ state.draft.splice(ix,1); drawRows(); };
     tb.appendChild(tr);
@@ -628,7 +628,7 @@ $("addItemBtn").onclick=()=>{ state.draft.push({nome:"",gramas:100,kcal:0,protei
 function resetPhoto(){ state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; updateAnalyze(); showErr(""); }
 $("cancelBtn").onclick=resetPhoto;
 $("saveMealBtn").onclick=async()=>{
-  const items=state.draft.filter(i=>i.nome.trim()&&i.kcal>0).map(i=>({nome:i.nome.trim(),gramas:Math.round(i.gramas),kcal:Math.round(i.kcal),proteina:Math.round(i.proteina),carbo:Math.round(i.carbo),gordura:Math.round(i.gordura)}));
+  const items=state.draft.filter(i=>i.nome.trim()&&i.kcal>0).map(i=>({nome:i.nome.trim(),...(i.medida?{medida:i.medida}:{}),gramas:Math.round(i.gramas),kcal:Math.round(i.kcal),proteina:Math.round(i.proteina),carbo:Math.round(i.carbo),gordura:Math.round(i.gordura)}));
   if(!items.length){ showErr("Adicione pelo menos um item com nome e calorias."); return; }
   clearExample();
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
