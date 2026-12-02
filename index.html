@@ -77,6 +77,17 @@ td.name input{width:100%;min-width:90px}
 .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.meal{cursor:pointer;border-radius:10px}
+.meal:hover{background:var(--soft)}
+.meal:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+dialog#mealDlg{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);padding:0;width:min(520px,calc(100vw - 32px));max-height:85vh;box-sizing:border-box}
+dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:var(--soft);border-radius:10px;padding:8px 6px;text-align:center;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat b{font-family:var(--mono);font-size:17px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted)}
+.sug{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.sug ul{margin:0;padding-left:18px}
 </style>
 
 <div class="wrap" id="app">
@@ -108,6 +119,14 @@ td.name input{width:100%;min-width:90px}
     <div class="card">
       <div class="row between"><h2>Refeições de hoje</h2><button class="primary" data-go="foto">+ Foto do prato</button></div>
       <div id="mealList"></div>
+    </div>
+    <div class="card" id="sugCard" hidden>
+      <h2>O que comer no resto do dia</h2>
+      <p class="muted" style="margin:0" id="sugIntro"></p>
+      <div><button class="primary" id="sugBtn">Sugerir refeições</button></div>
+      <div id="sugState" class="row" hidden><div class="spin"></div><span class="muted">Montando sugestões… pode levar até um minuto.</span></div>
+      <div class="err" id="sugErr" hidden></div>
+      <div id="sugOut" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>
   </section>
 
@@ -197,6 +216,13 @@ td.name input{width:100%;min-width:90px}
     </div>
   </section>
 </div>
+
+<dialog id="mealDlg" aria-labelledby="dlgTitle">
+  <div class="card" style="border:0">
+    <div class="row between"><h2 id="dlgTitle"></h2><button class="ghost" id="dlgClose" aria-label="Fechar">✕</button></div>
+    <div id="dlgBody" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
+</dialog>
 
 <nav class="tabs" aria-label="Seções">
   <button data-go="hoje" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Hoje</button>
@@ -327,11 +353,97 @@ function render(){
     if(m.thumb) row.querySelector("img").src = m.thumb;
     row.querySelector("strong").textContent = m.type + " · " + new Date(m.ts).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
     row.querySelector(".t .muted").textContent = m.items.map(i=>i.nome).join(", ");
+    row.tabIndex=0; row.setAttribute("role","button"); row.setAttribute("aria-label","Ver resumo: "+m.type);
+    row.onclick=e=>{ if(!e.target.closest("button")) openMeal(m); };
+    row.onkeydown=e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===row){ e.preventDefault(); openMeal(m); } };
     const del=row.querySelector("button"); if(del) del.onclick=()=>{ if(del.dataset.c){ store.delMeal(m.id); } else { del.dataset.c=1; del.textContent="Confirmar?"; setTimeout(()=>{delete del.dataset.c; del.textContent="Excluir"},3000);} };
     ml.appendChild(row);
   });
+  renderSug(today, all, g);
   renderProfile(); renderWeights();
 }
+
+/* ---------- Meal summary ---------- */
+function openMeal(m){
+  const g=state.profile?.calc, it=m.items;
+  const t={kcal:sum(it,"kcal"),proteina:sum(it,"proteina"),carbo:sum(it,"carbo"),gordura:sum(it,"gordura")};
+  $("dlgTitle").textContent = m.type + " · " + new Date(m.ts).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  const pct=(v,goal)=>goal?Math.round(v/goal*100)+"% da meta":"";
+  const tiles=[["kcal",t.kcal,g?.kcal,""],["Proteína",t.proteina,g?.protein,"g"],["Carbo",t.carbo,g?.carb,"g"],["Gordura",t.gordura,g?.fat,"g"]]
+    .map(([l,v,goal,u])=>`<div class="stat"><span>${l}</span><b>${fmt(v)}${u}</b><span>${pct(v,goal)}</span></div>`).join("");
+  const kc=t.proteina*4+t.carbo*4+t.gordura*9||1;
+  const split=`<div class="bar" style="display:flex;height:9px" role="img" aria-label="Divisão das calorias entre proteína, carboidrato e gordura"><i style="width:${t.proteina*4/kc*100}%;background:var(--prot);border-radius:0"></i><i style="width:${t.carbo*4/kc*100}%;background:var(--carb);border-radius:0"></i><i style="width:${t.gordura*9/kc*100}%;background:var(--fat);border-radius:0"></i></div>
+  <div class="row muted" style="font-size:12px;gap:14px"><span>Proteína ${Math.round(t.proteina*4/kc*100)}%</span><span>Carbo ${Math.round(t.carbo*4/kc*100)}%</span><span>Gordura ${Math.round(t.gordura*9/kc*100)}%</span><span>das calorias</span></div>`;
+  const rows=it.map(i=>`<tr><td>${esc(i.nome)}</td><td class="num">${fmt(i.gramas)}</td><td class="num">${fmt(i.kcal)}</td><td class="num">${fmt(i.proteina)}</td><td class="num">${fmt(i.carbo)}</td><td class="num">${fmt(i.gordura)}</td></tr>`).join("");
+  $("dlgBody").innerHTML=`<div class="stats">${tiles}</div>${split}
+  <div class="tablebox"><table><thead><tr><th>Item</th><th>g</th><th>kcal</th><th>P</th><th>C</th><th>G</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${m.example?'<div class="example">Refeição de exemplo</div>':""}`;
+  $("mealDlg").showModal();
+}
+$("dlgClose").onclick=()=>$("mealDlg").close();
+$("mealDlg").addEventListener("click",e=>{ if(e.target===$("mealDlg")) $("mealDlg").close(); });
+
+/* ---------- Suggestions for remaining meals ---------- */
+const SLOTS=["Café da manhã","Almoço","Lanche","Jantar"];
+let sugKey="";
+function remainingInfo(today, all, g){
+  const slots=SLOTS.filter(s=>!today.some(m=>m.type===s));
+  const rem={kcal:g.kcal-sum(all,"kcal"),proteina:g.protein-sum(all,"proteina"),carbo:g.carb-sum(all,"carbo"),gordura:g.fat-sum(all,"gordura")};
+  return {slots,rem};
+}
+function renderSug(today, all, g){
+  const card=$("sugCard");
+  if(!g || !today.length){ card.hidden=true; return; }
+  const {slots,rem}=remainingInfo(today, all, g);
+  if(!slots.length){ card.hidden=true; return; }
+  card.hidden=false;
+  const key=slots.join("|")+"|"+Math.round(rem.kcal);
+  if(key!==sugKey){ sugKey=key; $("sugOut").textContent=""; $("sugErr").hidden=true; }
+  const pos=v=>fmt(Math.max(0,v));
+  if(rem.kcal<150){
+    $("sugIntro").textContent = rem.kcal<0 ? `Você já passou ${fmt(-rem.kcal)} kcal da meta de hoje. Se for comer mais, prefira algo leve e rico em proteína.` : `Faltam só ${fmt(rem.kcal)} kcal para a meta. Não há espaço para outra refeição completa.`;
+    $("sugBtn").hidden=true; return;
+  }
+  $("sugBtn").hidden=false;
+  $("sugIntro").textContent=`Faltam ${fmt(rem.kcal)} kcal, ${pos(rem.proteina)} g de proteína, ${pos(rem.carbo)} g de carboidrato e ${pos(rem.gordura)} g de gordura para ${slots.join(" e ").toLowerCase()}.`;
+  $("sugBtn").disabled=!sample;
+}
+$("sugBtn").onclick=async()=>{
+  const g=state.profile?.calc; if(!sample||!g) return;
+  const today=state.meals.filter(m=>m.day===dayKey()); const all=today.flatMap(m=>m.items);
+  const {slots,rem}=remainingInfo(today, all, g);
+  $("sugBtn").disabled=true; $("sugState").hidden=false; $("sugErr").hidden=true; $("sugOut").textContent="";
+  const eaten=today.map(m=>m.type+": "+m.items.map(i=>i.nome).join(", ")).join("\n");
+  const prompt=`Você é um nutricionista brasileiro. Sugira o que comer nas refeições que faltam hoje para chegar perto das metas do dia.
+Refeições que faltam: ${slots.join(", ")}.
+O que ainda falta para as metas: ${Math.round(rem.kcal)} kcal, ${Math.max(0,Math.round(rem.proteina))} g de proteína, ${Math.max(0,Math.round(rem.carbo))} g de carboidrato, ${Math.max(0,Math.round(rem.gordura))} g de gordura.
+Já comido hoje (evite repetir os mesmos alimentos):
+${eaten}
+Regras: comida comum no Brasil, fácil de preparar ou comprar; uma opção por refeição; quantidades em gramas; a soma de todas as refeições sugeridas deve ficar a no máximo 10% do que falta em kcal; priorize atingir a proteína; distribua as calorias de forma realista (o jantar ou o almoço maior que o lanche). Use valores das tabelas TACO/USDA.
+Responda SOMENTE com JSON neste formato:
+{"refeicoes":[{"tipo":"um dos nomes de refeição que faltam","itens":[{"nome":"string","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number}]}],"observacao":"uma frase curta, ou vazio"}`;
+  try{
+    const r=await sample.json(prompt,{modelTier:"default"});
+    const meals=(r?.refeicoes||[]).filter(x=>x&&Array.isArray(x.itens)&&x.itens.length).map(x=>({tipo:SLOTS.includes(x.tipo)?x.tipo:slots[0],itens:x.itens.filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0}))}));
+    if(!meals.length){ $("sugErr").textContent="Não consegui montar sugestões. Tente de novo."; $("sugErr").hidden=false; return; }
+    const out=$("sugOut");
+    const allS=meals.flatMap(x=>x.itens);
+    const tot=document.createElement("div"); tot.className="note";
+    tot.textContent=`As sugestões somam ${fmt(sum(allS,"kcal"))} kcal e ${fmt(sum(allS,"proteina"))} g de proteína (faltavam ${fmt(rem.kcal)} kcal e ${fmt(Math.max(0,rem.proteina))} g).`+(r?.observacao?" "+String(r.observacao).slice(0,200):"");
+    out.appendChild(tot);
+    meals.forEach(x=>{
+      const d=document.createElement("div"); d.className="sug";
+      d.innerHTML=`<div class="row between"><strong></strong><span class="num"></span></div><ul></ul><div class="muted" style="font-size:13px"></div><div><button>Registrar esta refeição</button></div>`;
+      d.querySelector("strong").textContent=x.tipo;
+      d.querySelector(".num").textContent=fmt(sum(x.itens,"kcal"))+" kcal";
+      const ul=d.querySelector("ul"); x.itens.forEach(i=>{ const li=document.createElement("li"); li.textContent=`${i.nome}: ${fmt(i.gramas)} g`; ul.appendChild(li); });
+      d.querySelector(".muted").textContent=`Proteína ${fmt(sum(x.itens,"proteina"))} g · Carbo ${fmt(sum(x.itens,"carbo"))} g · Gordura ${fmt(sum(x.itens,"gordura"))} g`;
+      d.querySelector("button").onclick=()=>{ resetPhoto(); $("mealType").value=x.tipo; go("foto"); openReview(x.itens.map(i=>({...i,confianca:"media"})),"Sugestão do app. Ajuste para o que você comeu de fato antes de salvar."); };
+      out.appendChild(d);
+    });
+  }catch(e){ $("sugErr").textContent=({not_granted:"Você não autorizou o uso do Claude nesta página.",rate_limited:"Muitos pedidos seguidos. Espere um minuto e tente de novo."})[e?.code]||"A sugestão falhou. Tente de novo."; $("sugErr").hidden=false; }
+  finally{ $("sugState").hidden=true; $("sugBtn").disabled=!sample; }
+};
 
 function renderProfile(){
   const p=state.profile;

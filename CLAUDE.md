@@ -26,7 +26,9 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
    - foto + texto opcional explicando o que a foto não mostra;
    - **só texto** (desde 2026-12-02): "comi um iogurte desnatado e um pão francês com manteiga" é separado em itens, com porções padrão brasileiras quando a quantidade não é dita (confiança "media");
    - manual ("Adicionar sem foto"): uma linha em branco para preencher.
-7. **Câmera**: usa `<input type=file capture="environment">`. Não há capability de câmera. A imagem é reduzida para 1280 px (JPEG) antes de ir para a IA, e uma miniatura de 160 px é salva com a refeição.
+7. **Resumo da refeição** (desde 2026-12-02): tocar numa refeição registrada abre um modal (`<dialog>`) com os nutrientes em destaque (kcal, proteína, carbo, gordura e o % da meta diária de cada), a divisão das calorias entre os macros e, abaixo, a tabela de itens com gramas e macros.
+8. **Sugestão para o resto do dia** (desde 2026-12-02): um card em "Hoje" aparece quando há pelo menos 1 refeição registrada e meta definida. As refeições "que faltam" são os tipos (Café da manhã, Almoço, Lanche, Jantar) ainda sem registro hoje, não um número fixo. O card mostra o que falta para as metas. A IA só é chamada no clique (gasta a cota do usuário) e sugere uma opção por refeição, com gramas, perto do restante (±10% kcal), priorizando a proteína e evitando repetir o que já foi comido. "Registrar esta refeição" leva a sugestão para a tela de revisão. A sugestão some quando os registros do dia mudam. Com menos de 150 kcal restantes ou meta estourada, mostra um aviso no lugar do botão.
+9. **Câmera**: usa `<input type=file capture="environment">`. Não há capability de câmera. A imagem é reduzida para 1280 px (JPEG) antes de ir para a IA, e uma miniatura de 160 px é salva com a refeição.
 
 ## Decisões técnicas
 
@@ -46,3 +48,4 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
 - **2026-12-01**: v1 do app (perfil, metas, foto com revisão, diário, peso, ajuste da meta). Artifact publicado.
 - **2026-12-02**: criado este arquivo de decisões; definida a regra de merge imediato em `main`.
 - **2026-12-02**: refeição a partir só de descrição em texto, com separação em itens e revisão, sem precisar de foto.
+- **2026-12-02**: resumo de nutrientes ao tocar numa refeição; sugestão de refeições para os tipos que faltam no dia.
