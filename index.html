@@ -120,12 +120,12 @@ td.name input{width:100%;min-width:90px}
         <span id="dropText"><strong>Tirar foto ou escolher imagem</strong><br><span class="muted">Fotografe de cima, com o prato inteiro visível. Um talher ao lado ajuda a IA a estimar o tamanho.</span></span>
       </label>
       <input type="file" id="photo" accept="image/*" capture="environment" hidden>
-      <label for="mealNote">O que a foto não mostra (opcional)
-        <textarea id="mealNote" placeholder="ex.: arroz refogado no óleo, bife frito na manteiga, 1 colher de azeite na salada"></textarea>
+      <label for="mealNote">Descreva a refeição (sem foto) ou o que a foto não mostra
+        <textarea id="mealNote" placeholder="ex.: comi um iogurte desnatado e um pão francês com manteiga"></textarea>
       </label>
       <div class="row">
         <select id="mealType" style="width:auto" aria-label="Tipo de refeição"><option>Café da manhã</option><option>Almoço</option><option>Lanche</option><option>Jantar</option></select>
-        <button class="primary" id="analyzeBtn" disabled>Analisar prato</button>
+        <button class="primary" id="analyzeBtn" disabled>Analisar refeição</button>
         <button id="manualBtn">Adicionar sem foto</button>
       </div>
       <div id="analyzeState" class="row" hidden><div class="spin"></div><span class="muted" id="analyzeMsg">Analisando…</span></div>
@@ -441,7 +441,9 @@ $("wSave").onclick=async()=>{
 
 /* ---------- Photo flow ---------- */
 let sample=null, imgOK=false;
-(async()=>{ try{ sample=await claude.use("sample"); const l=sample && await sample.limits(); imgOK=!!l?.images; }catch{} if(!imgOK) $("dropText").innerHTML='<strong>Escolher imagem</strong><br><span class="muted">A análise por foto não está disponível nesta visualização. Use "Adicionar sem foto".</span>'; })();
+(async()=>{ try{ sample=await claude.use("sample"); const l=sample && await sample.limits(); imgOK=!!l?.images; }catch{} if(!imgOK) $("dropText").innerHTML='<strong>Escolher imagem</strong><br><span class="muted">A análise por foto não está disponível nesta visualização. Descreva a refeição no campo abaixo.</span>'; updateAnalyze(); })();
+function updateAnalyze(){ const hasText=$("mealNote").value.trim().length>2; $("analyzeBtn").disabled = !sample || !((state.photoBlob&&imgOK) || hasText); }
+$("mealNote").addEventListener("input", updateAnalyze);
 
 function downscale(file, max, q){
   return new Promise((res,rej)=>{
@@ -459,29 +461,32 @@ $("photo").addEventListener("change", async e=>{
     const big=await downscale(f,1280,0.85); const small=await downscale(f,160,0.7);
     state.photoBlob=big.blob; state.thumb=small.url;
     $("previewImg").src=big.url; $("previewImg").hidden=false; $("dropText").hidden=true;
-    $("analyzeBtn").disabled=!imgOK;
+    updateAnalyze();
   }catch{ showErr("Não consegui abrir essa imagem. Tente uma foto JPG ou PNG."); }
 });
 function showErr(t){ $("analyzeErr").textContent=t; $("analyzeErr").hidden=!t; }
 
 const ERR={not_granted:"Você não autorizou o uso do Claude nesta página. Use \"Adicionar sem foto\".",rate_limited:"Muitas análises seguidas. Espere um minuto e tente de novo.",images_unavailable:"A análise por foto não está disponível aqui.",image_rejected:"A imagem foi recusada. Tente outra foto, em JPG."};
 $("analyzeBtn").onclick=async()=>{
-  if(!sample||!state.photoBlob) return;
-  showErr(""); $("analyzeBtn").disabled=true; $("analyzeState").hidden=false; $("analyzeMsg").textContent="Analisando o prato… pode levar até um minuto.";
   const note=$("mealNote").value.trim();
-  const prompt=`Você é um nutricionista estimando uma refeição a partir de uma foto (anexada). Identifique cada alimento visível, estime a porção em gramas e os valores nutricionais com base em tabelas como a TACO/USDA, considerando preparo brasileiro típico.
+  const usePhoto=!!(state.photoBlob&&imgOK);
+  if(!sample||(!usePhoto&&!note)) return;
+  showErr(""); $("analyzeBtn").disabled=true; $("analyzeState").hidden=false; $("analyzeMsg").textContent=usePhoto?"Analisando o prato… pode levar até um minuto.":"Separando os itens da descrição…";
+  const prompt=usePhoto ? `Você é um nutricionista estimando uma refeição a partir de uma foto (anexada). Identifique cada alimento visível, estime a porção em gramas e os valores nutricionais com base em tabelas como a TACO/USDA, considerando preparo brasileiro típico.
 Some óleo/gordura de preparo quando o alimento parecer frito, refogado ou com molho.
-${note?`Informação extra do usuário sobre o que a foto não mostra: """${note.slice(0,500)}"""`:""}
+${note?`Informação extra do usuário sobre o que a foto não mostra: """${note.slice(0,500)}"""`:""}` : `Você é um nutricionista registrando uma refeição descrita em texto pelo usuário (não há foto). Separe a descrição em itens individuais (ex.: "pão francês com manteiga" vira dois itens: pão francês e manteiga). Quando a quantidade não for dita, use a porção padrão brasileira (1 pão francês = 50 g, 1 pote de iogurte = 170 g, manteiga no pão = 10 g) e marque confiança "media"; quando a quantidade for dita, use-a e marque "alta". Use tabelas como a TACO/USDA.
+Descrição do usuário: """${note.slice(0,800)}"""`;
+  const fmtSpec=`
 Responda SOMENTE com JSON neste formato:
 {"itens":[{"nome":"string em português","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number,"confianca":"alta"|"media"|"baixa"}],"observacao":"uma frase curta sobre a maior fonte de incerteza (porção escondida, óleo, molho), ou vazio"}
-Se a imagem não for comida, devolva {"itens":[],"observacao":"Não identifiquei comida na foto."}`;
+Se não houver comida na foto ou na descrição, devolva {"itens":[],"observacao":"Não identifiquei alimentos."}`;
   try{
-    const r=await sample.json(prompt,{images:[state.photoBlob],modelTier:"default"});
+    const r=await sample.json(prompt+"\n"+fmtSpec, usePhoto?{images:[state.photoBlob],modelTier:"default"}:{modelTier:"default"});
     const items=(r?.itens||[]).filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0,confianca:["alta","media","baixa"].includes(i.confianca)?i.confianca:"media"}));
-    if(!items.length){ showErr(r?.observacao||"Não identifiquei comida na foto."); return; }
+    if(!items.length){ showErr(r?.observacao||(usePhoto?"Não identifiquei comida na foto.":"Não identifiquei alimentos na descrição.")); return; }
     openReview(items, r?.observacao);
   }catch(e){ showErr(ERR[e?.code]||"A análise falhou. Tente de novo ou adicione os itens à mão."); }
-  finally{ $("analyzeState").hidden=true; $("analyzeBtn").disabled=!imgOK||!state.photoBlob; }
+  finally{ $("analyzeState").hidden=true; updateAnalyze(); }
 };
 $("manualBtn").onclick=()=>openReview([{nome:"",gramas:100,kcal:0,proteina:0,carbo:0,gordura:0,confianca:"alta",manual:true}],"");
 
@@ -508,7 +513,7 @@ function drawRows(){
 }
 function total(){ $("reviewTotal").textContent=fmt(sum(state.draft,"kcal"))+" kcal"; }
 $("addItemBtn").onclick=()=>{ state.draft.push({nome:"",gramas:100,kcal:0,proteina:0,carbo:0,gordura:0,confianca:"alta",manual:true,base:{g:100,kcal:0,proteina:0,carbo:0,gordura:0}}); drawRows(); };
-function resetPhoto(){ state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; $("analyzeBtn").disabled=true; showErr(""); }
+function resetPhoto(){ state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; updateAnalyze(); showErr(""); }
 $("cancelBtn").onclick=resetPhoto;
 $("saveMealBtn").onclick=async()=>{
   const items=state.draft.filter(i=>i.nome.trim()&&i.kcal>0).map(i=>({nome:i.nome.trim(),gramas:Math.round(i.gramas),kcal:Math.round(i.kcal),proteina:Math.round(i.proteina),carbo:Math.round(i.carbo),gordura:Math.round(i.gordura)}));

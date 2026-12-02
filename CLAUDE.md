@@ -1,0 +1,48 @@
+# Prato Contado — contexto e decisões
+
+Este arquivo é o contexto do projeto para cada sessão nova. **Atualize-o a cada alteração**, no mesmo commit, adicionando a decisão ao log no fim.
+
+## Regras de trabalho
+
+- **Toda alteração vai direto para `main` na hora**: commit no branch de trabalho, merge em `main` e push dos dois, sem PR. O usuário autorizou isso em 2026-12-02.
+- Toda alteração no `index.html` também é republicada no artifact, na **mesma URL**: https://claude.ai/artifact/B4rNRgNgTksmCCtBmgERHz
+  - Em sessão nova, publique passando `url` com esse link e `file_path` apontando para `index.html` deste repo. Leia o artifact antes (`action: "read"`). Sem a `url`, o publish cria outro artifact.
+  - Capabilities declaradas: `{"db": {}, "user": {}, "sample": {"images": true}}`. Omita `capabilities` no republish para mantê-las.
+- Antes de publicar, rode uma checagem de sintaxe do `<script>` (`node --check`).
+- O usuário quer contestação, não concordância: aponte falhas antes de executar.
+
+## O que é
+
+App de rastreamento de calorias publicado como **artifact do claude.ai**, num único arquivo: `index.html`. Ele não roda fora do claude.ai: a análise de foto e texto (`sample`) e o armazenamento (`db`) vêm da plataforma. O arquivo não tem `<!doctype>`/`<html>`/`<head>`/`<body>`, porque o publish adiciona esse esqueleto.
+
+## Decisões de produto
+
+1. **A estimativa da IA é rascunho, nunca o valor final.** A estimativa por foto erra de 20 a 40% (óleo escondido, porção, densidade). Toda análise abre uma tela de revisão onde o usuário corrige as gramas. As calorias e os macros são reescalados na proporção das gramas (exceto em itens manuais).
+2. **A meta não usa a "descrição do corpo" no cálculo.** A base é Mifflin-St Jeor. Se houver cintura e pescoço (e quadril, para mulheres), estima o % de gordura pela fórmula da Marinha dos EUA e faz a média com Katch-McArdle. A descrição só gera um aviso quando contradiz as medidas.
+3. **Metas**: déficit = ritmo × 7700 / 7 (máximo de 1000 kcal; superávit máximo de 500). Piso de 1500 kcal (homens) e 1200 kcal (mulheres). Proteína: 2,2 g/kg de massa magra se o % de gordura for conhecido; senão 1,8 g/kg (perda) ou 1,6 g/kg. Gordura: 27% das kcal. Carboidrato: o restante.
+4. **A meta se ajusta pelo resultado real.** Com 14 dias ou mais de pesagens e refeições registradas em pelo menos 70% dos dias, o gasto real = consumo médio − (Δ média de 7 dias do peso × 7700 / dias). O app oferece aplicar esse valor (salvo como `tdeeObserved`) quando ele difere da estimativa em mais de 100 kcal.
+5. **Peso**: o gráfico mostra as pesagens e a média móvel de 7 dias. Salvar o perfil registra o peso do dia.
+6. **Entrada de refeição** (pela aba Foto):
+   - foto + texto opcional explicando o que a foto não mostra;
+   - **só texto** (desde 2026-12-02): "comi um iogurte desnatado e um pão francês com manteiga" é separado em itens, com porções padrão brasileiras quando a quantidade não é dita (confiança "media");
+   - manual ("Adicionar sem foto"): uma linha em branco para preencher.
+7. **Câmera**: usa `<input type=file capture="environment">`. Não há capability de câmera. A imagem é reduzida para 1280 px (JPEG) antes de ir para a IA, e uma miniatura de 160 px é salva com a refeição.
+
+## Decisões técnicas
+
+- **Armazenamento**: no capability `db`, na área privada do usuário: o documento `data/users/<uid>/profile` (campo `p` = perfil + `calc`), com as subcoleções `meals` (id, day `YYYY-MM-DD`, ts, type, items[], thumb) e `weights` (id = dia, `{day, kg}`). Se o `db` não estiver disponível, usa `localStorage` (prefixo `pc_`) e mostra o aviso "salvo só neste navegador".
+- **Dados de exemplo**: aparecem na primeira visita para mostrar o app, marcados como "Exemplo", nunca são gravados e somem quando chega dado real.
+- **IA**: `sample.json(prompt, {images?, modelTier:"default"})`. O formato de resposta é compartilhado (`fmtSpec`): `{"itens":[{nome,gramas,kcal,proteina,carbo,gordura,confianca}],"observacao"}`. Os erros por código (`not_granted`, `rate_limited`, `images_unavailable`, `image_rejected`) mostram mensagens próprias.
+- **Visual**: fontes Bricolage Grotesque (títulos), Figtree (texto) e JetBrains Mono (números); acento verde; tema claro e escuro por tokens; layout mobile-first com barra de abas embaixo (Hoje, Foto, Peso, Perfil).
+
+## Limitações conhecidas
+
+- Não houve teste com uso real (nenhuma foto analisada, nenhum dado salvo pelo app).
+- Os dados de uma sessão sem `db` (só no navegador) não migram para o `db`.
+- Sem notificações, sem modo offline e sem app nativo.
+
+## Log de alterações
+
+- **2026-12-01**: v1 do app (perfil, metas, foto com revisão, diário, peso, ajuste da meta). Artifact publicado.
+- **2026-12-02**: criado este arquivo de decisões; definida a regra de merge imediato em `main`.
+- **2026-12-02**: refeição a partir só de descrição em texto, com separação em itens e revisão, sem precisar de foto.
