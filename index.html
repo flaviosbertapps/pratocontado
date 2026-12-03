@@ -95,6 +95,10 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
     <div><div class="eyebrow" id="dateLabel">Hoje</div><h1>Prato Contado</h1></div>
     <span class="pill" id="storeState">carregando…</span>
   </header>
+  <div class="card" id="permBanner" role="status" hidden style="border-color:var(--warn)">
+    <strong id="permTitle"></strong>
+    <p class="muted" id="permText" style="margin:0"></p>
+  </div>
 
   <!-- HOJE -->
   <section id="v-hoje" class="view" style="display:flex;flex-direction:column;gap:18px">
@@ -241,15 +245,32 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const state = { profile:null, meals:[], weights:[], draft:null, photoBlob:null, thumb:null, example:false };
 
 /* ---------- Storage: db per user, localStorage fallback ---------- */
+/* ---------- Permission state ---------- */
+function showBanner(title, text){ $("permTitle").textContent=title; $("permText").textContent=text; $("permBanner").hidden=false; }
+function setReadOnly(){
+  if(state.readOnly) return;
+  state.readOnly=true;
+  $("storeState").textContent="sem permissão para salvar";
+  showBanner("Você pode ver o app, mas não consegue salvar nada", "Seu acesso a este app é só de leitura. Peça para quem compartilhou te convidar por e-mail com acesso de Editor e abra o link de novo. Enquanto isso, perfil, refeições e peso não são guardados.");
+  ["saveMealBtn","wSave","adaptApply"].forEach(id=>{ $(id).disabled=true; });
+  $("profileForm").querySelector('button[type="submit"]').disabled=true;
+}
+const TRANSIENT=["unavailable","resource_exhausted","quota_exceeded"];
+async function guarded(fn){
+  if(state.readOnly) throw {code:"readonly"};
+  try{ return await fn(); }
+  catch(e){ if(!TRANSIENT.includes(e?.code)) setReadOnly(); throw e; }
+}
+
 const store = {
   mode:"local", uid:null, db:null,
   base(){ return this.db.doc("data/users/" + this.uid + "/profile"); },
   lsGet(k,d){ try{ return JSON.parse(localStorage.getItem("pc_"+k)) ?? d }catch{ return d } },
   lsSet(k,v){ try{ localStorage.setItem("pc_"+k, JSON.stringify(v)) }catch{} },
-  async saveProfile(p){ state.profile=p; if(this.mode==="db") await this.base().set({p}); else this.lsSet("profile",p); },
-  async addMeal(m){ if(this.mode==="db"){ await this.base().collection("meals").doc(m.id).set(m); } else { state.meals.push(m); this.lsSet("meals",state.meals); render(); } },
-  async delMeal(id){ if(this.mode==="db"){ await this.base().collection("meals").doc(id).delete(); } else { state.meals=state.meals.filter(m=>m.id!==id); this.lsSet("meals",state.meals); render(); } },
-  async addWeight(w){ if(this.mode==="db"){ await this.base().collection("weights").doc(w.day).set(w); } else { state.weights=state.weights.filter(x=>x.day!==w.day).concat(w); this.lsSet("weights",state.weights); render(); } },
+  async saveProfile(p){ if(this.mode==="db") await guarded(()=>this.base().set({p})); else this.lsSet("profile",p); state.profile=p; },
+  async addMeal(m){ if(this.mode==="db"){ await guarded(()=>this.base().collection("meals").doc(m.id).set(m)); } else { state.meals.push(m); this.lsSet("meals",state.meals); render(); } },
+  async delMeal(id){ if(this.mode==="db"){ await guarded(()=>this.base().collection("meals").doc(id).delete()); } else { state.meals=state.meals.filter(m=>m.id!==id); this.lsSet("meals",state.meals); render(); } },
+  async addWeight(w){ if(this.mode==="db"){ await guarded(()=>this.base().collection("weights").doc(w.day).set(w)); } else { state.weights=state.weights.filter(x=>x.day!==w.day).concat(w); this.lsSet("weights",state.weights); render(); } },
 };
 
 function loadLocal(){
@@ -266,9 +287,13 @@ async function initStore(){
   try{
     const [db,user] = await Promise.all([claude.use("db"), claude.use("user")]);
     const uid = user && await user.id();
-    if(!db || !uid) return;
+    if(!db || !uid){
+      showBanner("Seus dados ficam só neste navegador", "Não foi possível conectar à sua conta do claude.ai (você pode estar fora da conta ou abrindo por um link público). O que você salvar fica neste navegador e some se ele for limpo ou se você trocar de aparelho.");
+      return;
+    }
     store.db=db; store.uid=uid; store.mode="db";
     $("storeState").textContent = "sincronizado";
+    try{ if(await user.can("data.write")===false) setReadOnly(); }catch{}
     const timer = setTimeout(()=>{ $("storeState").textContent="sem conexão"; },10000);
     let firstProfile = true;
     store.base().onSnapshot(s => { clearTimeout(timer); const d=s.data(); clearExample(); state.profile = d?.p || null; if(firstProfile && !state.profile){ seedExampleProfileOnly(); } firstProfile=false; render(); }, () => { $("storeState").textContent="erro ao sincronizar"; });
@@ -356,7 +381,7 @@ function render(){
     row.tabIndex=0; row.setAttribute("role","button"); row.setAttribute("aria-label","Ver resumo: "+m.type);
     row.onclick=e=>{ if(!e.target.closest("button")) openMeal(m); };
     row.onkeydown=e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===row){ e.preventDefault(); openMeal(m); } };
-    const del=row.querySelector("button"); if(del) del.onclick=()=>{ if(del.dataset.c){ store.delMeal(m.id); } else { del.dataset.c=1; del.textContent="Confirmar?"; setTimeout(()=>{delete del.dataset.c; del.textContent="Excluir"},3000);} };
+    const del=row.querySelector("button"); if(del) del.onclick=()=>{ if(del.dataset.c){ store.delMeal(m.id).catch(()=>{}); } else { del.dataset.c=1; del.textContent="Confirmar?"; setTimeout(()=>{delete del.dataset.c; del.textContent="Excluir"},3000);} };
     ml.appendChild(row);
   });
   renderSug(today, all, g);
@@ -516,7 +541,7 @@ function renderAdapt(ws){
   const tdee=Math.round((intake - (w1-w0)*7700/days)/10)*10;
   const cur=state.profile.calc.tdee;
   $("adaptText").textContent=`Em ${Math.round(days)} dias você comeu em média ${fmt(intake)} kcal e a média do peso foi de ${w0.toFixed(1)} para ${w1.toFixed(1)} kg. Isso indica um gasto real de cerca de ${fmt(tdee)} kcal por dia (a estimativa atual é ${fmt(cur)}).`;
-  if(Math.abs(tdee-cur)>100 && tdee>1000 && tdee<5000){ btn.hidden=false; btn.onclick=async()=>{ const p={...state.profile,tdeeObserved:tdee}; p.calc=calcGoal(p); await store.saveProfile(p); render(); }; }
+  if(Math.abs(tdee-cur)>100 && tdee>1000 && tdee<5000){ btn.hidden=false; btn.disabled=!!state.readOnly; btn.onclick=async()=>{ const p={...state.profile,tdeeObserved:tdee}; p.calc=calcGoal(p); try{ await store.saveProfile(p); }catch{} render(); }; }
 }
 
 /* ---------- Navigation ---------- */
@@ -536,8 +561,10 @@ $("profileForm").addEventListener("submit", async e=>{
   const p={sex:$("pSex").value,age:n("pAge"),h:n("pH"),w:n("pW"),waist:n("pWaist"),neck:n("pNeck"),hip:n("pHip"),act:+$("pAct").value,body:$("pBody").value,goal:$("pGoal").value,rate:+$("pRate").value};
   clearExample();
   p.calc=calcGoal(p);
-  await store.saveProfile(p);
-  if(!state.weights.some(w=>w.day===dayKey())) await store.addWeight({day:dayKey(),kg:p.w});
+  try{
+    await store.saveProfile(p);
+    if(!state.weights.some(w=>w.day===dayKey())) await store.addWeight({day:dayKey(),kg:p.w});
+  }catch{ if(!state.readOnly) showBanner("Não foi possível salvar o perfil","Verifique a conexão e tente de novo."); }
   render();
 });
 
@@ -546,8 +573,10 @@ $("wSave").onclick=async()=>{
   const kg=parseFloat(String($("wIn").value).replace(",","."));
   if(!(kg>30&&kg<300)) return;
   clearExample();
-  await store.addWeight({day:dayKey(),kg}); $("wIn").value="";
-  if(state.profile && !state.profile.tdeeObserved){ const p={...state.profile,w:kg}; p.calc=calcGoal(p); await store.saveProfile(p); }
+  try{
+    await store.addWeight({day:dayKey(),kg}); $("wIn").value="";
+    if(state.profile && !state.profile.tdeeObserved){ const p={...state.profile,w:kg}; p.calc=calcGoal(p); await store.saveProfile(p); }
+  }catch{ if(!state.readOnly) showBanner("Não foi possível salvar o peso","Verifique a conexão e tente de novo."); }
   render();
 };
 
@@ -634,8 +663,8 @@ $("saveMealBtn").onclick=async()=>{
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   $("saveMealBtn").disabled=true;
   try{ await store.addMeal({id,day:dayKey(),ts:Date.now(),type:$("mealType").value,items,thumb:state.thumb||null}); resetPhoto(); go("hoje"); }
-  catch{ showErr("Não foi possível salvar. Verifique a conexão e tente de novo."); }
-  finally{ $("saveMealBtn").disabled=false; }
+  catch{ showErr(state.readOnly ? "Seu acesso é só de leitura: a refeição não foi salva. Peça acesso de Editor a quem compartilhou." : "Não foi possível salvar. Verifique a conexão e tente de novo."); }
+  finally{ $("saveMealBtn").disabled=!!state.readOnly; }
 };
 
 const h=new Date().getHours(); $("mealType").value = h<10?"Café da manhã":h<15?"Almoço":h<18?"Lanche":"Jantar";
