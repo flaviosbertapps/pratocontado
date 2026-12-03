@@ -93,6 +93,12 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .tabs button{font-size:12px}
 [hidden]{display:none!important}
+.srcbtn{display:flex;background:none;border:0;padding:4px 6px;margin:-4px -6px;width:calc(100% + 12px);text-align:left;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;border-radius:8px;box-sizing:border-box}
+.srcbtn.macro{flex-direction:column}
+.srcbtn:hover{background:var(--soft)}
+.src{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding-block:8px;border-top:1px solid var(--line)}
+.src:first-child{border-top:0}
+.src .bar{grid-column:1 / -1;height:5px}
 </style>
 
 <div class="wrap" id="app">
@@ -119,7 +125,7 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
           <div class="center"><div class="big num" id="kLeft">—</div><div class="muted" style="font-size:12px" id="kLeftLabel">kcal restantes</div></div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;min-width:0;width:100%">
-          <div class="row between"><span class="muted">Consumido</span><span class="num" id="kEaten">0</span></div>
+          <button type="button" class="srcbtn row between" id="kcalSrc" aria-label="Ver de onde vieram as calorias"><span class="muted">Consumido ›</span><span class="num" id="kEaten">0</span></button>
           <div class="row between"><span class="muted">Meta</span><span class="num" id="kGoal">—</span></div>
           <div id="macros" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
@@ -392,8 +398,9 @@ function render(){
   const mc = $("macros"); mc.textContent="";
   [["Proteína","proteina","protein","--prot"],["Carboidrato","carbo","carb","--carb"],["Gordura","gordura","fat","--fat"]].forEach(([lbl,k,gk,col])=>{
     const v=sum(all,k), t=g?.[gk];
-    const d=document.createElement("div"); d.className="macro";
-    d.innerHTML=`<div class="row between" style="font-size:13px"><span>${lbl}</span><span class="num">${fmt(v)}${t?" / "+fmt(t):""} g</span></div><div class="bar"><i style="width:${t?Math.min(100,v/t*100):0}%;background:var(${col})"></i></div>`;
+    const d=document.createElement("button"); d.type="button"; d.className="macro srcbtn"; d.setAttribute("aria-label",`Ver de onde veio a ${lbl.toLowerCase()}`);
+    d.onclick=()=>openSources(k);
+    d.innerHTML=`<div class="row between" style="font-size:13px"><span>${lbl} ›</span><span class="num">${fmt(v)}${t?" / "+fmt(t):""} g</span></div><div class="bar"><i style="width:${t?Math.min(100,v/t*100):0}%;background:var(${col})"></i></div>`;
     mc.appendChild(d);
   });
   const ml=$("mealList"); ml.textContent="";
@@ -467,6 +474,41 @@ function renderHist(){
   $("protGoalLbl").textContent = g?`meta ${fmt(g.protein)} g`:"";
   $("kcalChart").innerHTML=barChart(days,"kcal",g?.kcal,"--accent","kcal");
   $("protChart").innerHTML=barChart(days,"prot",g?.protein,"--prot","g");
+}
+
+/* ---------- Where a nutrient came from ---------- */
+const SRC_META={kcal:["Calorias","kcal","kcal","--accent"],proteina:["Proteína","g","protein","--prot"],carbo:["Carboidrato","g","carb","--carb"],gordura:["Gordura","g","fat","--fat"]};
+let srcState={key:"gordura",range:"today"};
+function openSources(key){ srcState={key,range:"today"}; renderSources(); if(!$("mealDlg").open) $("mealDlg").showModal(); }
+$("kcalSrc").onclick=()=>openSources("kcal");
+function renderSources(){
+  const {key,range}=srcState, [lbl,unit,gk,col]=SRC_META[key], goal=state.profile?.calc?.[gk];
+  let rows;
+  if(range==="today"){
+    rows=state.meals.filter(m=>m.day===dayKey()).flatMap(m=>m.items.map(i=>({nome:i.nome, sub:m.type+(i.medida?" · "+i.medida:` · ${fmt(i.gramas)} g`), v:+i[key]||0})));
+  } else {
+    const days=new Set(histDays(7).map(d=>d.day)), agg={};
+    state.meals.filter(m=>days.has(m.day)).forEach(m=>m.items.forEach(i=>{
+      const k=i.nome.trim().toLowerCase(); const a=agg[k]||(agg[k]={nome:i.nome,v:0,n:0,dias:new Set()});
+      a.v+=+i[key]||0; a.n++; a.dias.add(m.day);
+    }));
+    rows=Object.values(agg).map(a=>({nome:a.nome, sub:`${a.n}x em ${a.dias.size} dia(s)`, v:a.v}));
+  }
+  rows=rows.filter(r=>r.v>0).sort((a,b)=>b.v-a.v);
+  const total=sum(rows,"v");
+  $("dlgTitle").textContent=`De onde veio: ${lbl.toLowerCase()}`;
+  const head = range==="today"
+    ? `<div class="row between"><span class="muted">Total hoje</span><span class="num">${fmt(total)} ${unit}${goal?` de ${fmt(goal)} (${Math.round(total/goal*100)}%)`:""}</span></div>`
+    : (()=>{ const nd=new Set(state.meals.filter(m=>histDays(7).some(d=>d.day===m.day)).map(m=>m.day)).size||1;
+        return `<div class="row between"><span class="muted">Média por dia registrado (${nd} dia${nd>1?"s":""})</span><span class="num">${fmt(total/nd)} ${unit}${goal?` · meta ${fmt(goal)}`:""}</span></div>`; })();
+  const list = rows.length ? rows.map(r=>{ const pct=total?r.v/total*100:0;
+      return `<div class="src"><div><div>${esc(r.nome)}</div><div class="muted" style="font-size:12px">${esc(r.sub)}</div></div><div class="num" style="text-align:right">${fmt(r.v)} ${unit}<div class="muted" style="font-size:12px">${Math.round(pct)}%</div></div><div class="bar"><i style="width:${pct}%;background:var(${col})"></i></div></div>`; }).join("")
+    : `<p class="muted" style="margin:0">${range==="today"?"Nada registrado hoje.":"Nada registrado nos últimos 7 dias."}</p>`;
+  const top=rows.slice(0,3), topShare=total?sum(top,"v")/total:0;
+  const insight = rows.length>=4 && topShare>=0.5 ? `<p class="note" style="margin:0">${top.length} itens respondem por ${Math.round(topShare*100)}% d${key==="kcal"?"as calorias":"a "+lbl.toLowerCase()}${range==="today"?" de hoje":" da semana"}. É neles que uma troca tem mais efeito.</p>` : "";
+  $("dlgBody").innerHTML=`<div class="seg" role="group" aria-label="Período" style="align-self:flex-start"><button data-srange="today" aria-pressed="${range==="today"}">Hoje</button><button data-srange="week" aria-pressed="${range==="week"}">7 dias</button></div>${head}${insight}<div>${list}</div>
+  <p class="muted" style="margin:0;font-size:12px">Valores estimados por item. Gordura de preparo (óleo, manteiga) pode estar somada ao alimento em vez de aparecer separada.${state.example?" Exemplo: dados de demonstração.":""}</p>`;
+  $("dlgBody").querySelectorAll("[data-srange]").forEach(b=>b.onclick=()=>{ srcState.range=b.dataset.srange; renderSources(); });
 }
 
 /* ---------- Meal summary ---------- */
