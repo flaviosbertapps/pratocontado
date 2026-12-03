@@ -99,6 +99,10 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
 .src{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding-block:8px;border-top:1px solid var(--line)}
 .src:first-child{border-top:0}
 .src .bar{grid-column:1 / -1;height:5px}
+.pref{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-block:6px;border-top:1px solid var(--line);font-size:14px}
+.pref:first-child{border-top:0}
+.pref span{min-width:0;overflow-wrap:anywhere}
+.pill.tag{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
 </style>
 
 <div class="wrap" id="app">
@@ -157,6 +161,7 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
       <label for="mealNote">Descreva a refeição (sem foto) ou o que a foto não mostra
         <textarea id="mealNote" placeholder="ex.: comi um iogurte desnatado e um pão francês com manteiga"></textarea>
       </label>
+      <label for="awayChk" style="flex-direction:row;align-items:center;gap:8px;color:var(--fg)"><input type="checkbox" id="awayChk" style="width:auto"> Comi fora de casa (não usar minhas predefinições)</label>
       <div class="row">
         <select id="mealType" style="width:auto" aria-label="Tipo de refeição"><option>Café da manhã</option><option>Almoço</option><option>Lanche</option><option>Jantar</option></select>
         <button class="primary" id="analyzeBtn" disabled>Analisar refeição</button>
@@ -251,6 +256,27 @@ dialog#mealDlg::backdrop{background:rgb(0 0 0 / .45)}
       <h2>Sua meta</h2>
       <div id="goalBody" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
+    <div class="card" id="prefCard">
+      <h2>Suas predefinições</h2>
+      <p class="muted" style="margin:0;font-size:13px">Usadas ao analisar fotos e descrições, para reduzir o chute da IA. Não valem quando você marca "Comi fora de casa".</p>
+      <h3 style="font-size:15px">Regras de preparo e compra</h3>
+      <div id="ruleList"></div>
+      <div class="row" style="flex-wrap:nowrap"><input id="ruleIn" maxlength="200" placeholder="ex.: grelhados levam azeite em spray (2 borrifadas)" aria-label="Nova regra" style="flex:1;min-width:0"><button id="ruleAdd">Adicionar</button></div>
+      <h3 style="font-size:15px">Meus alimentos (valores do rótulo)</h3>
+      <p class="muted" style="margin:0;font-size:13px">Quando a IA reconhece um destes, o app usa os valores do rótulo em vez da estimativa.</p>
+      <div id="foodList"></div>
+      <div class="grid2">
+        <label for="fName" style="grid-column:1 / -1">Nome<input id="fName" maxlength="60" placeholder="ex.: Iogurte natural desnatado"></label>
+        <label for="fMeasure">Porção (medida)<input id="fMeasure" maxlength="40" placeholder="ex.: 1 pote"></label>
+        <label for="fG">Porção (g)<input id="fG" type="number" min="1" inputmode="decimal" placeholder="170"></label>
+        <label for="fK">kcal<input id="fK" type="number" min="0" inputmode="decimal"></label>
+        <label for="fP">Proteína (g)<input id="fP" type="number" min="0" step="0.1" inputmode="decimal"></label>
+        <label for="fC">Carboidrato (g)<input id="fC" type="number" min="0" step="0.1" inputmode="decimal"></label>
+        <label for="fF">Gordura (g)<input id="fF" type="number" min="0" step="0.1" inputmode="decimal"></label>
+      </div>
+      <div><button id="foodAdd">Adicionar alimento</button></div>
+      <div class="err" id="prefErr" hidden></div>
+    </div>
   </section>
 </div>
 
@@ -276,7 +302,7 @@ const fmt = n => Math.round(n).toLocaleString("pt-BR");
 const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-const state = { profile:null, meals:[], weights:[], draft:null, photoBlob:null, thumb:null, example:false };
+const state = { profile:null, meals:[], weights:[], prefs:{rules:[],foods:[]}, draft:null, photoBlob:null, thumb:null, example:false };
 
 /* ---------- Storage: db per user, localStorage fallback ---------- */
 /* ---------- Permission state ---------- */
@@ -304,6 +330,7 @@ const store = {
   async saveProfile(p){ if(this.mode==="db") await guarded(()=>this.base().set({p})); else this.lsSet("profile",p); state.profile=p; },
   async addMeal(m){ if(this.mode==="db"){ await guarded(()=>this.base().collection("meals").doc(m.id).set(m)); } else { state.meals.push(m); this.lsSet("meals",state.meals); render(); } },
   async delMeal(id){ if(this.mode==="db"){ await guarded(()=>this.base().collection("meals").doc(id).delete()); } else { state.meals=state.meals.filter(m=>m.id!==id); this.lsSet("meals",state.meals); render(); } },
+  async savePrefs(pr){ if(this.mode==="db") await guarded(()=>this.db.doc("data/users/"+this.uid+"/settings").set({prefs:pr})); else this.lsSet("prefs",pr); state.prefs=pr; renderPrefs(); },
   async addWeight(w){ if(this.mode==="db"){ await guarded(()=>this.base().collection("weights").doc(w.day).set(w)); } else { state.weights=state.weights.filter(x=>x.day!==w.day).concat(w); this.lsSet("weights",state.weights); render(); } },
 };
 
@@ -311,6 +338,7 @@ function loadLocal(){
   state.profile = store.lsGet("profile", null);
   state.meals = store.lsGet("meals", []);
   state.weights = store.lsGet("weights", []);
+  state.prefs = store.lsGet("prefs", {rules:[],foods:[]});
   $("storeState").textContent = "salvo só neste navegador";
 }
 
@@ -332,6 +360,7 @@ async function initStore(){
     let firstProfile = true;
     store.base().onSnapshot(s => { clearTimeout(timer); const d=s.data(); clearExample(); state.profile = d?.p || null; if(firstProfile && !state.profile){ seedExampleProfileOnly(); } firstProfile=false; render(); }, () => { $("storeState").textContent="erro ao sincronizar"; });
     store.base().collection("meals").orderBy("ts","desc").limit(500).onSnapshot(s => { clearExample(); state.meals = s.docs.map(d=>d.data()); render(); });
+    db.doc("data/users/"+uid+"/settings").onSnapshot(s => { const pr=s.data()?.prefs; state.prefs={rules:pr?.rules||[],foods:pr?.foods||[]}; renderPrefs(); });
     store.base().collection("weights").orderBy("day","desc").limit(365).onSnapshot(s => { clearExample(); state.weights = s.docs.map(d=>d.data()); render(); });
   }catch(e){ /* keep local */ }
 }
@@ -420,7 +449,7 @@ function render(){
     ml.appendChild(row);
   });
   renderSug(today, all, g);
-  renderProfile(); renderWeights(); renderHist();
+  renderProfile(); renderWeights(); renderHist(); renderPrefs();
 }
 
 /* ---------- History ---------- */
@@ -474,6 +503,49 @@ function renderHist(){
   $("protGoalLbl").textContent = g?`meta ${fmt(g.protein)} g`:"";
   $("kcalChart").innerHTML=barChart(days,"kcal",g?.kcal,"--accent","kcal");
   $("protChart").innerHTML=barChart(days,"prot",g?.protein,"--prot","g");
+}
+
+/* ---------- User presets ---------- */
+function renderPrefs(){
+  const rl=$("ruleList"), fl=$("foodList"); rl.textContent=""; fl.textContent="";
+  const pr=state.prefs;
+  if(!pr.rules.length) rl.innerHTML=`<p class="muted" style="margin:0;font-size:13px">Nenhuma regra. Exemplos: "banana é sempre prata", "arroz é integral", "café sem açúcar".</p>`;
+  pr.rules.forEach((r,ix)=>{ const d=document.createElement("div"); d.className="pref"; d.innerHTML=`<span></span><button class="ghost" aria-label="Remover regra">✕</button>`; d.querySelector("span").textContent=r;
+    d.querySelector("button").onclick=()=>savePrefsSafe({...pr,rules:pr.rules.filter((_,i)=>i!==ix)}); rl.appendChild(d); });
+  if(!pr.foods.length) fl.innerHTML=`<p class="muted" style="margin:0;font-size:13px">Nenhum alimento cadastrado.</p>`;
+  pr.foods.forEach((f,ix)=>{ const d=document.createElement("div"); d.className="pref"; d.innerHTML=`<span><strong></strong><br><span class="muted num" style="font-size:12px"></span></span><button class="ghost" aria-label="Remover alimento">✕</button>`;
+    d.querySelector("strong").textContent=f.nome;
+    d.querySelector(".muted").textContent=`${f.medida?f.medida+" = ":""}${fmt(f.g)} g · ${fmt(f.kcal)} kcal · P ${f.p} · C ${f.c} · G ${f.f}`;
+    d.querySelector("button").onclick=()=>savePrefsSafe({...pr,foods:pr.foods.filter((_,i)=>i!==ix)}); fl.appendChild(d); });
+}
+function prefErr(t){ $("prefErr").textContent=t||""; $("prefErr").hidden=!t; }
+async function savePrefsSafe(pr){ prefErr(""); try{ await store.savePrefs(pr); return true; }catch{ prefErr(state.readOnly?"Seu acesso é só de leitura: as predefinições não foram salvas.":"Não foi possível salvar. Tente de novo."); return false; } }
+$("ruleAdd").onclick=async()=>{ const v=$("ruleIn").value.trim(); if(v.length<3) return;
+  if(state.prefs.rules.length>=20){ prefErr("Limite de 20 regras. Remova uma antes de adicionar outra."); return; }
+  if(await savePrefsSafe({...state.prefs,rules:[...state.prefs.rules,v.slice(0,200)]})) $("ruleIn").value=""; };
+$("ruleIn").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("ruleAdd").click(); } });
+$("foodAdd").onclick=async()=>{
+  const n=id=>parseFloat(String($(id).value).replace(",","."));
+  const f={nome:$("fName").value.trim().slice(0,60),medida:$("fMeasure").value.trim().slice(0,40),g:n("fG"),kcal:n("fK"),p:n("fP")||0,c:n("fC")||0,f:n("fF")||0};
+  if(!f.nome||!(f.g>0)||!(f.kcal>=0)||isNaN(f.kcal)){ prefErr("Preencha pelo menos nome, porção em gramas e kcal."); return; }
+  if(state.prefs.foods.length>=40){ prefErr("Limite de 40 alimentos."); return; }
+  if(await savePrefsSafe({...state.prefs,foods:[...state.prefs.foods.filter(x=>x.nome.toLowerCase()!==f.nome.toLowerCase()),f]}))
+    ["fName","fMeasure","fG","fK","fP","fC","fF"].forEach(id=>$(id).value="");
+};
+function prefPrompt(){
+  const {rules,foods}=state.prefs; if(!rules.length&&!foods.length) return "";
+  let t="\nPredefinições do usuário (aplique só quando o alimento corresponder; não force correspondências):";
+  if(rules.length) t+="\nRegras:\n"+rules.map(r=>"- "+r).join("\n");
+  if(foods.length) t+="\nAlimentos cadastrados (quando um item for um destes, use exatamente o nome cadastrado no campo \"cadastrado\" e estime só as gramas; a porção padrão é a indicada):\n"+foods.map(f=>`- ${f.nome}: porção ${f.medida?f.medida+" = ":""}${f.g} g`).join("\n");
+  return t;
+}
+function applyFoods(items){
+  return items.map(i=>{
+    const f=i.cadastrado && state.prefs.foods.find(x=>x.nome.toLowerCase()===i.cadastrado.toLowerCase());
+    if(!f) return {...i,cadastrado:""};
+    const g=i.gramas>0?i.gramas:f.g, r=g/f.g;
+    return {...i,nome:f.nome,gramas:g,kcal:f.kcal*r,proteina:f.p*r,carbo:f.c*r,gordura:f.f*r,cadastrado:f.nome,...(f.medida&&Math.abs(r-1)<0.01?{medida:f.medida}:{})};
+  });
 }
 
 /* ---------- Where a nutrient came from ---------- */
@@ -742,13 +814,16 @@ ${note?`Informação extra do usuário sobre o que a foto não mostra: """${note
 Descrição do usuário: """${note.slice(0,800)}"""`;
   const fmtSpec=`
 Responda SOMENTE com JSON neste formato:
-{"itens":[{"nome":"string em português","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number,"confianca":"alta"|"media"|"baixa"}],"observacao":"uma frase curta sobre a maior fonte de incerteza (porção escondida, óleo, molho), ou vazio"}
+{"itens":[{"nome":"string em português","gramas":number,"kcal":number,"proteina":number,"carbo":number,"gordura":number,"confianca":"alta"|"media"|"baixa","aplicado":"a regra do usuário usada neste item, resumida, ou vazio","cadastrado":"nome exato do alimento cadastrado, ou vazio"}],"observacao":"uma frase curta sobre a maior fonte de incerteza (porção escondida, óleo, molho), ou vazio"}
 Se não houver comida na foto ou na descrição, devolva {"itens":[],"observacao":"Não identifiquei alimentos."}`;
   try{
-    const r=await sample.json(prompt+"\n"+fmtSpec, usePhoto?{images:[state.photoBlob],modelTier:"default"}:{modelTier:"default"});
-    const items=(r?.itens||[]).filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0,confianca:["alta","media","baixa"].includes(i.confianca)?i.confianca:"media"}));
+    const away=$("awayChk").checked;
+    const r=await sample.json(prompt+(away?"\nO usuário comeu fora de casa: considere preparo de restaurante.":prefPrompt())+"\n"+fmtSpec, usePhoto?{images:[state.photoBlob],modelTier:"default"}:{modelTier:"default"});
+    const items=(r?.itens||[]).filter(i=>i&&i.nome).map(i=>({nome:String(i.nome).slice(0,80),gramas:+i.gramas||0,kcal:+i.kcal||0,proteina:+i.proteina||0,carbo:+i.carbo||0,gordura:+i.gordura||0,confianca:["alta","media","baixa"].includes(i.confianca)?i.confianca:"media",aplicado:away?"":String(i.aplicado||"").slice(0,80),cadastrado:away?"":String(i.cadastrado||"").slice(0,60)})).map(i=>i);
     if(!items.length){ showErr(r?.observacao||(usePhoto?"Não identifiquei comida na foto.":"Não identifiquei alimentos na descrição.")); return; }
-    openReview(items, r?.observacao);
+    const fixed=away?items:applyFoods(items);
+    const used=[...new Set(fixed.flatMap(i=>[i.cadastrado?`${i.nome}: valores do rótulo`:"", i.aplicado?`${i.nome}: ${i.aplicado}`:""]).filter(Boolean))];
+    openReview(fixed, [r?.observacao, used.length?"Predefinições usadas: "+used.join("; ")+".":""].filter(Boolean).join(" "));
   }catch(e){ showErr(ERR[e?.code]||"A análise falhou. Tente de novo ou adicione os itens à mão."); }
   finally{ $("analyzeState").hidden=true; updateAnalyze(); }
 };
@@ -766,7 +841,8 @@ function drawRows(){
     tr.innerHTML=`<td class="name"><input id="n${ix}" aria-label="Nome do item"></td><td><input id="g${ix}" type="number" min="0" inputmode="numeric" aria-label="Gramas"></td><td><input id="k${ix}" type="number" min="0" inputmode="numeric" aria-label="Calorias"></td><td><span class="pill ${it.confianca==="baixa"?"low":""}"></span></td><td><button class="ghost" aria-label="Remover item">✕</button></td>`;
     const [n,g,k]=["n","g","k"].map(p=>tr.querySelector("#"+p+ix));
     n.value=it.nome; g.value=Math.round(it.gramas); k.value=Math.round(it.kcal);
-    tr.querySelector(".pill").textContent=it.manual?"manual":it.confianca;
+    tr.querySelector(".pill").textContent=it.manual?"manual":it.cadastrado?"rótulo":it.confianca;
+    if(it.cadastrado||it.aplicado){ tr.querySelector(".pill").classList.add("tag"); tr.querySelector(".pill").title=it.cadastrado?"Valores do seu alimento cadastrado":"Regra aplicada: "+it.aplicado; }
     n.oninput=()=>{it.nome=n.value};
     g.oninput=()=>{ const v=+g.value||0; it.gramas=v; delete it.medida; const r=v/(it.base.g||1); if(!it.manual){ ["kcal","proteina","carbo","gordura"].forEach(f=>it[f]=it.base[f]*r); k.value=Math.round(it.kcal); } total(); };
     k.oninput=()=>{ it.kcal=+k.value||0; total(); };
@@ -777,7 +853,7 @@ function drawRows(){
 }
 function total(){ $("reviewTotal").textContent=fmt(sum(state.draft,"kcal"))+" kcal"; }
 $("addItemBtn").onclick=()=>{ state.draft.push({nome:"",gramas:100,kcal:0,proteina:0,carbo:0,gordura:0,confianca:"alta",manual:true,base:{g:100,kcal:0,proteina:0,carbo:0,gordura:0}}); drawRows(); };
-function resetPhoto(){ state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; updateAnalyze(); showErr(""); }
+function resetPhoto(){ $("awayChk").checked=false; state.draft=null; state.photoBlob=null; state.thumb=null; $("reviewCard").hidden=true; $("previewImg").hidden=true; $("dropText").hidden=false; $("photo").value=""; $("mealNote").value=""; updateAnalyze(); showErr(""); }
 $("cancelBtn").onclick=resetPhoto;
 $("saveMealBtn").onclick=async()=>{
   const items=state.draft.filter(i=>i.nome.trim()&&i.kcal>0).map(i=>({nome:i.nome.trim(),...(i.medida?{medida:i.medida}:{}),gramas:Math.round(i.gramas),kcal:Math.round(i.kcal),proteina:Math.round(i.proteina),carbo:Math.round(i.carbo),gordura:Math.round(i.gordura)}));
