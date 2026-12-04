@@ -56,6 +56,7 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
 - Não houve teste com uso real (nenhuma foto analisada, nenhum dado salvo pelo app).
 - Os dados de uma sessão sem `db` (só no navegador) não migram para o `db`.
 - Sem notificações, sem modo offline e sem app nativo.
+- **Câmera no app do Claude (Android)**: o app do Claude ignora o `capture="environment"` e abre só a seleção de fotos existentes (relato do usuário, 2026-12-04). Não dá para abrir a câmera dentro do app, porque o ambiente do artifact bloqueia o acesso direto e não há permissão de câmera para este app. A recomendação é abrir o link no Chrome, logado na mesma conta. Separar os botões em "Tirar foto" e "Galeria" foi descartado: não muda o pedido feito ao sistema.
 
 ## Log de alterações
 
@@ -69,3 +70,4 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
 - **2026-12-03**: calorias e macros do dia clicáveis, mostrando de onde vieram (hoje ou 7 dias).
 - **2026-12-03**: predefinições do usuário (regras de preparo em texto + alimentos com valores de rótulo), com a opção "Comi fora de casa".
 - **2026-12-04**: dicas (hoje ou 7 dias) com fatos calculados pelo app; correção dos botões da IA que podiam ficar desabilitados.
+- **2026-12-04**: registrada a limitação da câmera no app do Claude para Android (abrir pelo Chrome).
