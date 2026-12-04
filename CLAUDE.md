@@ -36,7 +36,8 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
    - O checkbox **"Comi fora de casa"** desliga as duas e avisa a IA para considerar preparo de restaurante. As regras de casa subestimariam justamente a gordura de restaurante. Ele volta a ficar desmarcado depois de cada registro.
    - Na revisão, um item com rótulo mostra o selo "rótulo", um item com regra mostra o selo destacado (passe o mouse para ver a regra), e a nota lista as predefinições usadas.
    - Ficam no documento `data/users/<uid>/settings` (campo `prefs: {rules, foods}`), separado do perfil, porque o `set` do perfil sobrescreve o documento inteiro. Sem `db`, ficam no `localStorage` (`pc_prefs`).
-12. **Câmera**: usa `<input type=file capture="environment">`. Não há capability de câmera. A imagem é reduzida para 1280 px (JPEG) antes de ir para a IA, e uma miniatura de 160 px é salva com a refeição.
+12. **Dicas** (desde 2026-12-04): card em "Hoje", com as visões **Hoje** e **7 dias**, que gera no máximo 3 dicas. **Os fatos são calculados pelo app** (`tipFacts`: meta, consumido, macros por refeição; na visão de 7 dias, médias por refeição e as 5 maiores fontes de kcal, carbo, gordura e proteína) e a IA só redige. Cada dica tem que citar refeição, alimento e quantidade, e se apoiar num número dos dados, mostrado como "Baseado em: ...". As trocas priorizam os alimentos cadastrados. Se o período estiver na meta, a IA diz isso em vez de inventar problema. Sem suplementos, remédios, jejum ou conselho médico. A visão de 7 dias exige 3 ou mais dias completos (2 ou mais refeições, sem contar hoje). A IA só é chamada no clique; o resultado fica guardado em memória por visão e é descartado quando os registros mudam.
+13. **Câmera**: usa `<input type=file capture="environment">`. Não há capability de câmera. A imagem é reduzida para 1280 px (JPEG) antes de ir para a IA, e uma miniatura de 160 px é salva com a refeição.
 
 ## Decisões técnicas
 
@@ -49,6 +50,8 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
 - **Visual**: fontes Bricolage Grotesque (títulos), Figtree (texto) e JetBrains Mono (números); acento verde; tema claro e escuro por tokens; layout mobile-first com barra de abas embaixo (Hoje, Foto, Histórico, Peso, Perfil). A regra `[hidden]{display:none!important}` está no próprio CSS para o arquivo também funcionar quando aberto direto (é assim que o teste local roda).
 
 ## Limitações conhecidas
+
+- Botões que dependem da IA (`sugBtn`, `tipBtn`) são habilitados em `render()`. Como o `sample` chega depois do primeiro render, o carregamento do `sample` chama `render()` de novo (corrigido em 2026-12-04; antes podiam ficar desabilitados).
 
 - Não houve teste com uso real (nenhuma foto analisada, nenhum dado salvo pelo app).
 - Os dados de uma sessão sem `db` (só no navegador) não migram para o `db`.
@@ -65,3 +68,4 @@ App de rastreamento de calorias publicado como **artifact do claude.ai**, num ú
 - **2026-12-03**: aba Histórico com gráficos de calorias e proteína por dia, médias só com dias completos.
 - **2026-12-03**: calorias e macros do dia clicáveis, mostrando de onde vieram (hoje ou 7 dias).
 - **2026-12-03**: predefinições do usuário (regras de preparo em texto + alimentos com valores de rótulo), com a opção "Comi fora de casa".
+- **2026-12-04**: dicas (hoje ou 7 dias) com fatos calculados pelo app; correção dos botões da IA que podiam ficar desabilitados.
